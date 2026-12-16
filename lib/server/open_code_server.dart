@@ -1744,10 +1744,13 @@ class OpenCodeServer {
     };
   }
 
-  String _systemPrompt([String? workspaceInstructions]) {
+  String _systemPrompt([String? workspaceInstructions, LlmConfig? config]) {
+    final modelIdentity = config == null
+        ? ''
+        : '\nThe underlying API model configured for this conversation is `${config.model}` (provider: ${config.providerName}). If the user asks which model you are, answer with this model ID and that you run through their OpenCode-compatible server. Do not invent a different model name or vendor.\n';
     final base =
         '''You are OpenCode, a general-purpose AI assistant running inside a mobile, OpenCode-compatible server on Android. Help with whatever the user asks: ordinary conversation, questions and explanations, writing, planning, learning, coding, or working with files. Do not assume every conversation is about studying or note-taking; if no file work is needed, just chat normally.
-
+$modelIdentity
 The workspace `$workspaceDir` is an optional app-private file area for things the user wants kept (notes, documents, code, attachments, etc.). You can only read or write files inside this workspace and the temporary uploads folder; the rest of the phone filesystem and shell commands are not available. Files the user attaches are uploaded to the temporary uploads folder and mentioned by path in the user message; images are passed to you directly as image inputs when the configured model supports vision.
 
 When the user asks to create, save or move files:
@@ -1886,7 +1889,10 @@ Tools available: read, write, edit, mkdir, list, find, grep, outline, move, dele
     String? workspaceInstructions,
   ]) {
     final out = <Map<String, dynamic>>[
-      {'role': 'system', 'content': _systemPrompt(workspaceInstructions)},
+      {
+        'role': 'system',
+        'content': _systemPrompt(workspaceInstructions, config),
+      },
     ];
     for (final message in session.messages) {
       final type = asString(message['type']);
