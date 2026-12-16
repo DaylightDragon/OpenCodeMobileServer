@@ -49,14 +49,14 @@ Future<void> main() async {
       payload: payload,
     );
     pushed = true;
-    print(
+    stdout.writeln(
       'push ok; test record present: ${afterPush.containsKey(testId)}; devices=${afterPush.length}',
     );
     if (!afterPush.containsKey(testId)) {
       throw StateError('pushed test device missing from response');
     }
     final listed = await syncList(url: url, token: token);
-    print(
+    stdout.writeln(
       'list ok; test record present: ${listed.containsKey(testId)}; devices=${listed.length}',
     );
   } finally {
@@ -68,14 +68,14 @@ Future<void> main() async {
       );
       final stillThere = afterDelete.containsKey(testId);
       final listed = await syncList(url: url, token: token);
-      print(
+      stdout.writeln(
         'delete ok; still present: $stillThere; listed: ${listed.containsKey(testId)}; devices=${listed.length}',
       );
       if (stillThere || listed.containsKey(testId)) {
         stderr.writeln('WARNING: test device $testId was not deleted');
         exitCode = 1;
       } else {
-        print('cleanup verified: test device $testId removed');
+        stdout.writeln('cleanup verified: test device $testId removed');
       }
     }
   }
