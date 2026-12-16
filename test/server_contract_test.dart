@@ -809,11 +809,18 @@ void main() {
         final lastRole = last['role'];
         final allUserText = msgs
             .where((m) => m['role'] == 'user')
-            .map(
-              (m) => m['content'] is String
-                  ? m['content'] as String
-                  : jsonEncode(m['content']),
-            )
+            .map((m) {
+              final content = m['content'];
+              if (content is String) return content;
+              if (content is List) {
+                return content
+                    .whereType<Map>()
+                    .where((p) => p['type'] == 'text')
+                    .map((p) => (p['text'] ?? '').toString())
+                    .join('\n');
+              }
+              return '';
+            })
             .join('\n');
         request.response.headers.contentType = ContentType(
           'text',
@@ -825,6 +832,11 @@ void main() {
         }
 
         final useTool = allUserText.contains('UseTool');
+        final attachedPath =
+            RegExp(
+              r'Attached files are stored on the server:\s*\n-\s+[^:]+:\s+([^\n]+)',
+            ).firstMatch(allUserText)?.group(1)?.trim() ??
+            tmpFile;
         if (lastRole == 'tool') {
           chunk({
             'choices': [
@@ -849,7 +861,7 @@ void main() {
                       'function': {
                         'name': 'read',
                         'arguments': jsonEncode({
-                          'path': tmpFile,
+                          'path': attachedPath,
                           'offset': 2,
                           'limit': 2,
                         }),
@@ -967,7 +979,9 @@ void main() {
       final textPart =
           userParts.firstWhere((p) => p['type'] == 'text')['text'] as String;
       expect(textPart, contains('Attached files are stored on the server'));
-      expect(textPart, contains(tmpFile));
+      final sessionUploads = '${server.tmpDir}/sessions/ses_att1/uploads';
+      expect(textPart, contains('$sessionUploads/notes.txt'));
+      expect(textPart, isNot(contains(tmpFile)));
       final imagePart = userParts.firstWhere((p) => p['type'] == 'image_url');
       expect(
         (imagePart['image_url'] as Map)['url'],
@@ -998,6 +1012,33 @@ void main() {
       final storedFile = ((userMessage['files'] as List).first as Map);
       expect(storedFile['mime'], 'image/png');
       expect(storedFile['data'], pngBase64);
+      final savedImagePath = storedFile['savedPath'] as String;
+      expect(File(savedImagePath).existsSync(), isTrue);
+      expect(savedImagePath, startsWith('$sessionUploads/'));
+      // Staged uploads were moved out of the shared staging area into this chat's folder.
+      expect(File(tmpFile).existsSync(), isFalse);
+      expect(File('$sessionUploads/notes.txt').existsSync(), isTrue);
+      // The agent can extract an attachment into the workspace as a regular file.
+      final copied = await server.tools.execute('copy', {
+        'from': savedImagePath,
+        'to': 'pulled/dot.png',
+      });
+      expect(copied.isError, isFalse);
+      expect(
+        File('${server.workspaceDir}/pulled/dot.png').readAsBytesSync(),
+        base64.decode(pngBase64),
+      );
+      // Deleting the session removes its personal uploads directory.
+      expect((await call('DELETE', '/api/session/ses_att1')).statusCode, 204);
+      expect(
+        Directory('${server.tmpDir}/sessions/ses_att1').existsSync(),
+        isFalse,
+      );
+      // Extracted copy is a normal workspace file and stays.
+      expect(
+        File('${server.workspaceDir}/pulled/dot.png').existsSync(),
+        isTrue,
+      );
 
       final offConfig = server.llm.copy()..vision = false;
       await server.updateLlm(offConfig);

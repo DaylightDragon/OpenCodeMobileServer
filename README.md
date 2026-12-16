@@ -170,3 +170,8 @@ flutter build apk --debug                     # APK: build/app/outputs/flutter-a
 
 Проверка live-синка с текущим sync-сервером: push/list/delete прошли, тестовая запись
 `code-test-…` удалена и подтверждено её отсутствие в списке.
+
+
+## Документация для агентов
+
+Подробное описание архитектуры, API, инструментов, вложений, лимитов, безопасности, UI, тестов и известных граблей — в [`docs/agents/README.md`](docs/agents/README.md) (и корневой `AGENTS.md`).

@@ -227,6 +227,28 @@ class WorkspaceTools {
     {
       'type': 'function',
       'function': {
+        'name': 'copy',
+        'description': 'Copy a file from the workspace or from a chat attachment folder (tmp uploads) into the workspace, so an attached file becomes a regular saved file. Refuses to overwrite an existing destination.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'from': {
+              'type': 'string',
+              'description': 'Source path (workspace-relative or absolute inside workspace/tmp)',
+            },
+            'to': {
+              'type': 'string',
+              'description':
+                  'Destination path inside workspace (relative preferred)',
+            },
+          },
+          'required': ['from', 'to'],
+        },
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
         'name': 'webfetch',
         'description':
             'Fetch a public HTTP(S) URL and return its text (truncated).',
@@ -264,6 +286,8 @@ class WorkspaceTools {
           return await _move(args);
         case 'delete':
           return await _delete(args);
+        case 'copy':
+          return await _copy(args);
         case 'webfetch':
           return await _webfetch(args);
         default:
@@ -635,6 +659,37 @@ class WorkspaceTools {
     } catch (error) {
       return ToolResult('$error', isError: true);
     }
+  }
+
+  Future<ToolResult> _copy(Map<String, dynamic> args) async {
+    final sourceRaw = asString(args['from']) ?? '';
+    final destRaw = asString(args['to']) ?? '';
+    final source = _locate(sourceRaw, primaryOnly: false);
+    final dest = _locate(destRaw, primaryOnly: true);
+    if (_hiddenRelative(_rel(dest))) {
+      return ToolResult(
+        'Destination cannot be inside a hidden folder',
+        isError: true,
+      );
+    }
+    if (!await source.store.exists(source.path) ||
+        await source.store.isDirectory(source.path)) {
+      return ToolResult(
+        'Source file not found: ${_rel(source)}',
+        isError: true,
+      );
+    }
+    if (await dest.store.exists(dest.path)) {
+      return ToolResult(
+        'Destination already exists: ${_rel(dest)}',
+        isError: true,
+      );
+    }
+    final bytes = await source.store.readBytes(source.path);
+    await dest.store.writeBytes(dest.path, bytes);
+    return ToolResult(
+      'Copied ${_rel(source)} to ${_rel(dest)} (${bytes.length} bytes)',
+    );
   }
 
   Future<ToolResult> _webfetch(Map<String, dynamic> args) async {

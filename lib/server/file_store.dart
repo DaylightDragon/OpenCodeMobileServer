@@ -31,6 +31,11 @@ abstract class FileStore {
     String content, {
     bool createParents = true,
   });
+  Future<void> writeBytes(
+    String path,
+    List<int> bytes, {
+    bool createParents = true,
+  });
   Future<void> mkdir(String path);
   Future<void> move(String from, String to);
   Future<void> remove(String path);
@@ -99,6 +104,17 @@ class LocalFileStore implements FileStore {
     final file = File(path);
     if (createParents) await file.parent.create(recursive: true);
     await file.writeAsString(content);
+  }
+
+  @override
+  Future<void> writeBytes(
+    String path,
+    List<int> bytes, {
+    bool createParents = true,
+  }) async {
+    final file = File(path);
+    if (createParents) await file.parent.create(recursive: true);
+    await file.writeAsBytes(bytes, flush: true);
   }
 
   @override

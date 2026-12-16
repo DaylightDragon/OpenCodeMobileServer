@@ -183,6 +183,8 @@ class OpenCodeServer {
       tmpDir: tmpDir,
       httpClient: _httpClient,
     );
+    await _cleanupStaleStagingUploads();
+    await _cleanupOrphanSessionUploads();
   }
 
   Future<int> start({
@@ -1234,6 +1236,7 @@ class OpenCodeServer {
     store.sessions.remove(session.id);
     _activeSessions.remove(session.id);
     await store.save();
+    await _deleteSessionUploads(session.id);
     bus.emit('session.deleted', {'sessionID': session.id});
     return _noContent();
   }
@@ -1248,6 +1251,40 @@ class OpenCodeServer {
       copy['id'] = newMessageId();
       copiedMessages.add(copy);
       if (oldId == oldId) continue;
+    }
+    final sourceUploads = Directory(
+      normalizeFsPath('$tmpDir/sessions/${_safeSessionId(source.id)}'),
+    );
+    final targetUploads = Directory(
+      normalizeFsPath('$tmpDir/sessions/${_safeSessionId(id)}'),
+    );
+    if (await sourceUploads.exists()) {
+      try {
+        await targetUploads.create(recursive: true);
+        await for (final entity in sourceUploads.list(
+          recursive: true,
+          followLinks: false,
+        )) {
+          final rel = entity.path.substring(sourceUploads.path.length);
+          final target = '${targetUploads.path}$rel';
+          if (entity is Directory) {
+            await Directory(target).create(recursive: true);
+          } else if (entity is File) {
+            await File(target).parent.create(recursive: true);
+            await entity.copy(target);
+          }
+        }
+        final oldRoot = sourceUploads.path;
+        final newRoot = targetUploads.path;
+        for (final message in copiedMessages) {
+          final rewritten = asMap(
+            jsonDecode(jsonEncode(message).replaceAll(oldRoot, newRoot)),
+          );
+          message
+            ..clear()
+            ..addAll(rewritten);
+        }
+      } catch (_) {}
     }
     final record = SessionRecord(
       id: id,
@@ -1405,6 +1442,178 @@ class OpenCodeServer {
     return result;
   }
 
+  String _safeSessionId(String id) =>
+      id.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
+
+  String _sessionUploadsRoot(String sessionId) =>
+      normalizeFsPath('$tmpDir/sessions/${_safeSessionId(sessionId)}/uploads');
+
+  String _safeUploadName(String name, {String fallback = 'file'}) {
+    var base = name.replaceAll('\\', '/').split('/').last.trim();
+    base = base.replaceAll(RegExp(r'[^A-Za-z0-9._ ()+\-]'), '_');
+    if (base.isEmpty || base == '.' || base == '..') base = fallback;
+    if (base.length > 120) base = base.substring(base.length - 120);
+    return base;
+  }
+
+  Future<Directory> _ensureSessionUploadsDir(String sessionId) async {
+    final dir = Directory(_sessionUploadsRoot(sessionId));
+    await dir.create(recursive: true);
+    return dir;
+  }
+
+  Future<String> _uniqueSessionUploadPath(
+    String sessionId,
+    String name, {
+    String fallback = 'file',
+  }) async {
+    final dir = await _ensureSessionUploadsDir(sessionId);
+    final base = _safeUploadName(name, fallback: fallback);
+    var candidate = normalizeFsPath('${dir.path}/$base');
+    if (!await File(candidate).exists()) return candidate;
+    final dot = base.lastIndexOf('.');
+    final stem = dot > 0 ? base.substring(0, dot) : base;
+    final ext = dot > 0 ? base.substring(dot) : '';
+    var index = 1;
+    while (true) {
+      candidate = normalizeFsPath('${dir.path}/${stem}_$index$ext');
+      if (!await File(candidate).exists()) return candidate;
+      index++;
+    }
+  }
+
+  Future<void> _moveFileSafe(String from, String to) async {
+    await File(to).parent.create(recursive: true);
+    try {
+      await File(from).rename(to);
+    } on FileSystemException {
+      await File(from).copy(to);
+      try {
+        await File(from).delete();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _deleteSessionUploads(String sessionId) async {
+    final dir = Directory(
+      normalizeFsPath('$tmpDir/sessions/${_safeSessionId(sessionId)}'),
+    );
+    try {
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } catch (_) {}
+  }
+
+  Future<void> _cleanupStaleStagingUploads() async {
+    final dir = Directory('$tmpDir/uploads');
+    if (!await dir.exists()) return;
+    final cutoff = DateTime.now().subtract(const Duration(hours: 24));
+    try {
+      final stale = <FileSystemEntity>[];
+      await for (final entity in dir.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        try {
+          final stat = await entity.stat();
+          if (stat.modified.isBefore(cutoff)) stale.add(entity);
+        } catch (_) {}
+      }
+      // Deepest paths first so deleting a directory never races its children.
+      stale.sort((a, b) => b.path.length.compareTo(a.path.length));
+      for (final entity in stale) {
+        try {
+          if (entity is Directory) {
+            await entity.delete(recursive: true);
+          } else {
+            await entity.delete();
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _cleanupOrphanSessionUploads() async {
+    final dir = Directory('$tmpDir/sessions');
+    if (!await dir.exists()) return;
+    final live = store.sessions.keys.map(_safeSessionId).toSet();
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! Directory) continue;
+        final name = entity.path.split('/').last;
+        if (!live.contains(name)) {
+          try {
+            await entity.delete(recursive: true);
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<Map<String, String>> _adoptPromptAttachments(
+    SessionRecord session,
+    String text,
+    List<Map<String, dynamic>> files,
+    Map<String, dynamic>? metadata,
+  ) async {
+    final replacements = <String, String>{};
+    final stagingRoot = normalizeFsPath('$tmpDir/uploads');
+    final attachments = metadata == null
+        ? <Map<String, dynamic>>[]
+        : asMapList(metadata['attachments']);
+    for (final ref in attachments) {
+      final oldPath = asString(ref['path']);
+      if (oldPath == null || oldPath.trim().isEmpty) continue;
+      final normalizedOld = normalizeFsPath(oldPath);
+      // Only move client-staged uploads; references to workspace files stay untouched.
+      if (!(normalizedOld == stagingRoot ||
+          normalizedOld.startsWith('$stagingRoot/'))) {
+        continue;
+      }
+      final file = File(normalizedOld);
+      if (!await file.exists()) continue;
+      final newPath = await _uniqueSessionUploadPath(
+        session.id,
+        asString(ref['name']) ?? normalizedOld.split('/').last,
+      );
+      await _moveFileSafe(normalizedOld, newPath);
+      replacements[normalizedOld] = newPath;
+      ref['path'] = newPath;
+    }
+    for (final file in files) {
+      final data = asString(file['data']);
+      if (data == null || data.isEmpty) continue;
+      final mime = asString(file['mime']) ?? 'application/octet-stream';
+      try {
+        final bytes = base64.decode(data);
+        final fallback = mime.startsWith('image/')
+            ? 'image.${mime.split('/').last.split('+').first}'
+            : 'attachment.bin';
+        final newPath = await _uniqueSessionUploadPath(
+          session.id,
+          asString(file['name']) ?? fallback,
+          fallback: fallback,
+        );
+        await File(newPath).writeAsBytes(bytes, flush: true);
+        file['savedPath'] = newPath;
+      } catch (_) {}
+    }
+    if (replacements.isNotEmpty) {
+      var updated = text;
+      for (final entry in replacements.entries) {
+        updated = updated.replaceAll(entry.key, entry.value);
+      }
+      if (metadata != null && metadata['displayText'] is String) {
+        var display = metadata['displayText'] as String;
+        for (final entry in replacements.entries) {
+          display = display.replaceAll(entry.key, entry.value);
+        }
+        metadata['displayText'] = display;
+      }
+      return {'text': updated};
+    }
+    return const {};
+  }
+
   Future<Response> _handlePrompt(SessionRecord session, Request request) async {
     final body = await _jsonBody(request);
     final providedId = asString(body['id']);
@@ -1444,11 +1653,18 @@ class OpenCodeServer {
       }
     }
 
-    final text = asString(body['text']) ?? '';
+    var text = asString(body['text']) ?? '';
     final files = _normalizePromptFiles(body['files']);
     final agents = asMapList(body['agents']);
     final skills = asMapList(body['skills']);
     final metadata = body['metadata'] is Map ? asMap(body['metadata']) : null;
+    final adopted = await _adoptPromptAttachments(
+      session,
+      text,
+      files,
+      metadata,
+    );
+    if (adopted['text'] is String) text = adopted['text'] as String;
     final delivery = asString(body['delivery']) == 'queue' ? 'queue' : 'steer';
     final payload = withoutNulls({
       'text': text,
@@ -1758,7 +1974,7 @@ When the user asks to create, save or move files:
 - If nothing existing fits, create the smallest sensible structure for the context. For study material, use the pattern `Учёба/<предмет>/<тема>/` (for example `Учёба/Математика/Пределы/конспект.md`); for work or projects use an obvious descriptive folder; if the topic is unclear or mixes unrelated things, put the file in `Разное/`.
 - Keep the tree light: create only the folders needed for what was asked and do not reorganize or rename existing files unless the user asks.
 
-Tools available: read, write, edit, mkdir, list, find, grep, outline, move, delete (soft-delete to .trash), webfetch. For large files do NOT load the whole file: use outline to see headings/structure, grep with before/after context to locate lines, then read with offset/limit for the needed ranges. Use write/edit only when the user asks or when it is clearly necessary for the task. Never claim to have run shell commands. After creating or changing a file, mention its relative path so the user can open it in the server app. Reply in the user's language and be concise and concrete.''';
+Tools available: read, write, edit, mkdir, list, find, grep, outline, move, delete (soft-delete to .trash), copy, webfetch. For large files do NOT load the whole file: use outline to see headings/structure, grep with before/after context to locate lines, then read with offset/limit for the needed ranges. Attachments belong to the current chat's own uploads folder; if the user asks to save/extract an attachment into workspace files, use copy(from, to) with its saved/attached path. Use write/edit only when the user asks or when it is clearly necessary for the task. Never claim to have run shell commands. After creating or changing a file, mention its relative path so the user can open it in the server app. Reply in the user's language and be concise and concrete.''';
     final extra = workspaceInstructions?.trim() ?? '';
     if (extra.isEmpty) return base;
     return '$base\n\nAdditional workspace instructions from AGENTS.md (follow them for this workspace unless they conflict with the file-access limits above):\n$extra';
@@ -1840,6 +2056,12 @@ Tools available: read, write, edit, mkdir, list, find, grep, outline, move, dele
             '[Image attachment "$name" ($mime) is not included because image input (vision) is disabled in the server settings.]',
           );
         }
+        final imagePath = asString(file['savedPath']);
+        if (imagePath != null && imagePath.isNotEmpty) {
+          textBlocks.add(
+            '[Image attachment "$name" is saved on the server at `$imagePath`; use copy(from, to) to put it into the workspace files if the user asks.]',
+          );
+        }
         continue;
       }
       final decoded = _decodeInlineText(file);
@@ -1849,6 +2071,12 @@ Tools available: read, write, edit, mkdir, list, find, grep, outline, move, dele
         final bytes = (file['bytes'] as num?)?.toInt();
         textBlocks.add(
           '[Inline attachment "$name" ($mime${bytes != null ? ', $bytes bytes' : ''}) is binary and cannot be read as text.]',
+        );
+      }
+      final savedPath = asString(file['savedPath']);
+      if (savedPath != null && savedPath.isNotEmpty) {
+        textBlocks.add(
+          '[Attachment "$name" is saved on the server at `$savedPath`; use copy(from, to) to put it into the workspace files if the user asks.]',
         );
       }
     }
