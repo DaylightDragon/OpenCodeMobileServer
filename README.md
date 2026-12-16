@@ -143,3 +143,30 @@ flutter build apk --debug                     # APK: build/app/outputs/flutter-a
 Наш клиент шлёт `x-opencode-session` (стабильный ID сессии) и `User-Agent: opencode-mobile-server/1.0`; без session-заголовка Go отвечает `400 MissingSessionID`.
 Поддерживается только OpenAI Chat Completions; модели Claude (Anthropic Messages), GPT/Grok (Responses) и Gemini (generate-content) требуют отдельных адаптеров.
 Бесплатные `-free` модели вне официальных клиентов OpenCode могут быть недоступны (403).
+
+## Лимиты OpenCode Go (порт OpenCodeLimitsMeter)
+
+Модуль `lib/limits_meter/` — мобильный порт логики `OpenCodeLimitsMeter` (upstream commit `a368973`):
+`api.dart` (usage + models), `pricing.dart` (цены/пиковые множители/overrides/лимиты),
+`daytime.dart` (граница дня), `sync.dart` (Vercel/Upstash sync-протокол), `tracker.dart`
+(сводный расчёт). Соответствие файлов и порядок переноса обновлений — в `lib/limits_meter/UPSTREAM.md`.
+Локальный расход считается из наших `sessions.json` (токены assistant-шагов), а не из `opencode.db`.
+
+В приложении:
+- в сайдбаре появился элемент **«Лимиты Go»** с процентом за сегодня и прогрессом дневного бюджета;
+- раздел «Лимиты Go»: сегодня/дневной бюджет, окна 5ч/неделя/месяц из `/inference/go/v1/usage`,
+  история по дням, устройства синка, настройки;
+- синхронизация **строго opt-in**: `deviceName` по умолчанию пустой, пока пользователь не введёт имя
+  устройства, никакие данные не отправляются; после указания имени (при заданных URL и токене синка)
+  первая отправка происходит сразу, далее не чаще раза в 10 минут (sync-запросы без редиректов,
+  только https кроме localhost, таймаут 4 с, payload только `device/name/day_start_hour/days`);
+- каталог моделей для прайсинга кэшируется отдельно на 24 часа; API usage опрашивается при
+  открытии/обновлении и в фоне не чаще раза в 5 минут, с паузой при HTTP 429;
+- ключи и токены (`llm.apiKey`, `limits.syncToken`, локальный `token`) в `settings.json`
+  шифруются AES-256-GCM ключом AndroidKeyStore (`enc:v1:…`), старые plaintext-поля мигрируют при
+  загрузке; в логах/API секретов нет.
+- `tool/limits_sync_smoke.dart` — ручной live-smoke синка (создаёт временное устройство и всегда
+  удаляет его в finally, печатает только статусы/количества, без токенов).
+
+Проверка live-синка с текущим sync-сервером: push/list/delete прошли, тестовая запись
+`code-test-…` удалена и подтверждено её отсутствие в списке.

@@ -29,5 +29,24 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "opencode_mobile_server/secure")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "encrypt" -> {
+                            val plain = call.argument<String>("plain") ?: ""
+                            result.success(SecretVault.encrypt(plain))
+                        }
+                        "decrypt" -> {
+                            val data = call.argument<String>("data") ?: ""
+                            result.success(SecretVault.decrypt(data))
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (error: Exception) {
+                    // Never include the secret or ciphertext in the error message.
+                    result.error("secure_error", error.javaClass.simpleName, null)
+                }
+            }
     }
 }

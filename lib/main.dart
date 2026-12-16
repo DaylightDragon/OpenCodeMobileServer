@@ -6,6 +6,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'limits_controller.dart';
+import 'limits_page.dart';
 import 'notes_screen.dart';
 import 'palette.dart';
 import 'server/open_code_server.dart';
@@ -16,7 +18,7 @@ void main() {
   runApp(const OpenCodeMobileApp());
 }
 
-enum _Section { server, pairing, model, logs }
+enum _Section { server, pairing, model, limits, logs }
 
 class OpenCodeMobileApp extends StatelessWidget {
   const OpenCodeMobileApp({super.key});
@@ -155,6 +157,7 @@ class _ServerHomePageState extends State<ServerHomePage>
   static const _keepAlive = MethodChannel('opencode_mobile_server/keepalive');
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   _Section _section = _Section.server;
+  LimitsController? _limits;
 
   OpenCodeServer? _server;
   bool _running = false;
@@ -198,6 +201,7 @@ class _ServerHomePageState extends State<ServerHomePage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
+    _limits?.dispose();
     final server = _server;
     if (server != null) {
       unawaited(server.stop());
@@ -254,6 +258,9 @@ class _ServerHomePageState extends State<ServerHomePage>
       _port = server.port;
       _running = true;
       _ready = true;
+      final limits = LimitsController(server: server, dataDir: dataDir);
+      _limits = limits;
+      unawaited(limits.init());
       await _refreshFiles();
       _appendLog('Готово. Сервер доступен на http://127.0.0.1:$_port');
       if (mounted) setState(() {});
@@ -434,6 +441,7 @@ class _ServerHomePageState extends State<ServerHomePage>
       _Section.server => 'Сервер',
       _Section.pairing => 'Подключение',
       _Section.model => 'OpenCode API',
+      _Section.limits => 'Лимиты Go',
       _Section.logs => 'Журнал',
     };
     return Scaffold(
@@ -549,6 +557,7 @@ class _ServerHomePageState extends State<ServerHomePage>
             _drawerItem(_Section.server, Icons.dns_outlined, 'Сервер'),
             _drawerItem(_Section.pairing, Icons.link_rounded, 'Подключение'),
             _drawerItem(_Section.model, Icons.key_rounded, 'OpenCode API'),
+            _limitsDrawerItem(),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
               child: ListTile(
@@ -629,6 +638,108 @@ class _ServerHomePageState extends State<ServerHomePage>
     );
   }
 
+  Widget _limitsDrawerItem() {
+    final controller = _limits;
+    if (controller == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+        child: ListTile(
+          dense: true,
+          visualDensity: const VisualDensity(vertical: -1),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+          leading: const Icon(
+            Icons.speed_rounded,
+            size: 19,
+            color: Palette.muted,
+          ),
+          title: const Text('Лимиты Go', style: TextStyle(fontSize: 14)),
+          subtitle: const Text(
+            '…',
+            style: TextStyle(fontSize: 10.5, color: Palette.muted),
+          ),
+        ),
+      );
+    }
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final snap = controller.snapshot;
+        final pct = snap?.todayPercent;
+        final budget = snap?.dailyBudgetPercent ?? 100.0 / 30.0;
+        final fraction = snap?.budgetFraction;
+        final over = pct != null && pct > budget;
+        final selected = _section == _Section.limits;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+          child: ListTile(
+            dense: true,
+            visualDensity: const VisualDensity(vertical: -1),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(4),
+            ),
+            selected: selected,
+            selectedTileColor: Palette.field,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 2,
+            ),
+            leading: Icon(
+              Icons.speed_rounded,
+              size: 19,
+              color: selected ? Palette.accent : Palette.muted,
+            ),
+            title: Row(
+              children: [
+                const Expanded(
+                  child: Text('Лимиты Go', style: TextStyle(fontSize: 14)),
+                ),
+                Text(
+                  pct == null ? '—' : '${pct.toStringAsFixed(1)}%',
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: over
+                        ? Palette.danger
+                        : (selected ? Palette.accent : Palette.ink),
+                  ),
+                ),
+              ],
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 5),
+                LinearProgressIndicator(
+                  value: fraction == null
+                      ? 0
+                      : fraction.clamp(0.0, 1.0).toDouble(),
+                  minHeight: 3,
+                  backgroundColor: Palette.border,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    over ? Palette.danger : Palette.accent,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  pct == null
+                      ? 'нет данных'
+                      : '${snap!.todaySource == 'sync' ? 'все устройства' : 'это устройство'} · бюджет ${budget.toStringAsFixed(2)}%',
+                  style: const TextStyle(fontSize: 10.5, color: Palette.muted),
+                ),
+              ],
+            ),
+            onTap: () {
+              Navigator.of(context).pop();
+              setState(() => _section = _Section.limits);
+              unawaited(controller.refresh());
+            },
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _openFiles() async {
     final server = _server;
     if (server == null) return;
@@ -676,6 +787,7 @@ class _ServerHomePageState extends State<ServerHomePage>
       _Section.server => _serverPage(),
       _Section.pairing => _pairingPage(),
       _Section.model => _modelPage(),
+      _Section.limits => LimitsPage(server: _server!, controller: _limits!),
       _Section.logs => _logsPage(),
     };
   }
