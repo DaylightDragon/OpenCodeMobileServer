@@ -12,7 +12,7 @@ class MarkdownView extends StatelessWidget {
   static const _muted = Palette.muted;
   static const _codeBg = Palette.codeBg;
   static const _border = Palette.border;
-  static const _accent = Palette.pine;
+  static const _accent = Palette.accent;
 
   @override
   Widget build(BuildContext context) {
@@ -131,6 +131,7 @@ class MarkdownView extends StatelessWidget {
                 fontSize: sizes[level - 1],
                 fontWeight: FontWeight.w700,
                 height: 1.25,
+                fontFamily: 'serif',
               ),
             ),
           ),

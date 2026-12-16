@@ -16,11 +16,7 @@ void main() {
   runApp(const OpenCodeMobileApp());
 }
 
-const _bg = Palette.bg;
-const _panel = Palette.panel;
-const _panelBorder = Palette.border;
-const _accent = Palette.accent;
-const _muted = Palette.muted;
+enum _Section { server, pairing, model, logs }
 
 class OpenCodeMobileApp extends StatelessWidget {
   const OpenCodeMobileApp({super.key});
@@ -29,7 +25,7 @@ class OpenCodeMobileApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = ColorScheme.fromSeed(
       seedColor: Palette.accent,
-      brightness: Brightness.light,
+      brightness: Brightness.dark,
       surface: Palette.panel,
     );
     return MaterialApp(
@@ -37,44 +33,110 @@ class OpenCodeMobileApp extends StatelessWidget {
       title: 'OpenCode Mobile Server',
       theme: ThemeData(
         useMaterial3: true,
-        brightness: Brightness.light,
+        brightness: Brightness.dark,
         colorScheme: scheme.copyWith(
           surface: Palette.bg,
           primary: Palette.accent,
-          onPrimary: Colors.white,
+          onPrimary: const Color(0xFF07131B),
           secondary: Palette.pine,
+          onSecondary: const Color(0xFF06120C),
+          error: Palette.danger,
         ),
         scaffoldBackgroundColor: Palette.bg,
         cardColor: Palette.panel,
-        textTheme: ThemeData.light().textTheme.apply(
+        dividerColor: Palette.border,
+        textTheme: ThemeData.dark().textTheme.apply(
           bodyColor: Palette.ink,
           displayColor: Palette.ink,
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Palette.bg,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          foregroundColor: Palette.ink,
+        ),
+        drawerTheme: const DrawerThemeData(
+          backgroundColor: Palette.panel,
+          surfaceTintColor: Colors.transparent,
+          width: 286,
         ),
         inputDecorationTheme: InputDecorationTheme(
           isDense: true,
           filled: true,
           fillColor: Palette.field,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 12,
+          ),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(4),
             borderSide: const BorderSide(color: Palette.border),
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(4),
             borderSide: const BorderSide(color: Palette.border),
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(4),
             borderSide: const BorderSide(color: Palette.accent),
           ),
           labelStyle: const TextStyle(color: Palette.muted),
           hintStyle: const TextStyle(color: Palette.muted),
+          floatingLabelStyle: const TextStyle(color: Palette.accent),
         ),
-        snackBarTheme: SnackBarThemeData(
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 40),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(5),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 40),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(5),
+            ),
+            side: const BorderSide(color: Palette.border),
+            textStyle: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(4),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        iconButtonTheme: IconButtonThemeData(
+          style: IconButton.styleFrom(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+        ),
+        snackBarTheme: const SnackBarThemeData(
           behavior: SnackBarBehavior.floating,
-          backgroundColor: Palette.ink,
-          contentTextStyle: const TextStyle(color: Palette.panel, fontSize: 13),
+          backgroundColor: Palette.field,
+          contentTextStyle: TextStyle(color: Palette.ink, fontSize: 13),
         ),
-        dividerColor: Palette.border,
+        listTileTheme: const ListTileThemeData(
+          textColor: Palette.ink,
+          iconColor: Palette.muted,
+        ),
       ),
       home: const ServerHomePage(),
     );
@@ -91,6 +153,8 @@ class ServerHomePage extends StatefulWidget {
 class _ServerHomePageState extends State<ServerHomePage>
     with WidgetsBindingObserver {
   static const _keepAlive = MethodChannel('opencode_mobile_server/keepalive');
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+  _Section _section = _Section.server;
 
   OpenCodeServer? _server;
   bool _running = false;
@@ -366,774 +430,820 @@ class _ServerHomePageState extends State<ServerHomePage>
 
   @override
   Widget build(BuildContext context) {
+    final title = switch (_section) {
+      _Section.server => 'Сервер',
+      _Section.pairing => 'Подключение',
+      _Section.model => 'OpenCode API',
+      _Section.logs => 'Журнал',
+    };
     return Scaffold(
+      key: _scaffoldKey,
       appBar: AppBar(
-        backgroundColor: _bg,
-        surfaceTintColor: Colors.transparent,
-        titleSpacing: 16,
-        title: const Row(
-          children: [
-            Icon(Icons.terminal_rounded, color: _accent, size: 24),
-            SizedBox(width: 10),
-            Text(
-              'OpenCode Mobile Server',
-              style: TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w700,
-                fontFamily: 'serif',
+        leading: IconButton(
+          tooltip: 'Разделы',
+          icon: const Icon(Icons.menu_rounded),
+          onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.w700,
+            fontFamily: 'serif',
+            letterSpacing: 0.1,
+          ),
+        ),
+        actions: [
+          if (_ready)
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Center(
+                child: Text(
+                  _running ? '● :$_port' : '○ остановлен',
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 11.5,
+                    color: _running ? Palette.pine : Palette.muted,
+                  ),
+                ),
               ),
             ),
-          ],
-        ),
+        ],
       ),
-      body: !_ready
-          ? Center(
-              child: _initError != null
-                  ? Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.error_outline,
-                            color: Palette.danger,
-                            size: 42,
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'Не удалось запустить сервер',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          SelectableText(
-                            _initError!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: _muted),
-                          ),
-                        ],
-                      ),
-                    )
-                  : const Column(
-                      mainAxisSize: MainAxisSize.min,
+      drawer: _buildDrawer(),
+      body: _buildBody(),
+    );
+  }
+
+  Widget _buildDrawer() {
+    final server = _server;
+    return Drawer(
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Palette.border),
+                      borderRadius: BorderRadius.circular(4),
+                      color: Palette.field,
+                    ),
+                    child: const Icon(
+                      Icons.terminal_rounded,
+                      size: 18,
+                      color: Palette.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        CircularProgressIndicator(),
-                        SizedBox(height: 16),
+                        const Text(
+                          'OpenCode Server',
+                          style: TextStyle(
+                            fontFamily: 'serif',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
                         Text(
-                          'Запуск сервера…',
-                          style: TextStyle(color: _muted),
+                          _ready
+                              ? (_running
+                                    ? 'работает · localhost:$_port'
+                                    : 'остановлен')
+                              : 'запуск…',
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 10.5,
+                            color: _running ? Palette.pine : Palette.muted,
+                          ),
                         ),
                       ],
                     ),
-            )
-          : RefreshIndicator(
-              onRefresh: () async {
-                await _server?.refreshNetworkInterfaces();
-                await _refreshFiles();
-                if (mounted) setState(() {});
-              },
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(14, 6, 14, 28),
-                children: [
-                  _buildStatusCard(),
-                  const SizedBox(height: 12),
-                  _buildPairingCard(),
-                  const SizedBox(height: 12),
-                  _buildModelCard(),
-                  const SizedBox(height: 12),
-                  _buildWorkspaceCard(),
-                  const SizedBox(height: 12),
-                  _buildLogsCard(),
-                ],
-              ),
-            ),
-    );
-  }
-
-  Widget _card({required Widget child}) => Container(
-    decoration: BoxDecoration(
-      color: _panel,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: _panelBorder),
-    ),
-    padding: const EdgeInsets.all(16),
-    child: child,
-  );
-
-  Widget _sectionTitle(IconData icon, String title, {String? trailing}) => Row(
-    children: [
-      Icon(icon, color: _accent, size: 19),
-      const SizedBox(width: 8),
-      Expanded(
-        child: Text(
-          title,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            fontFamily: 'serif',
-          ),
-        ),
-      ),
-      if (trailing != null)
-        Text(trailing, style: const TextStyle(color: _muted, fontSize: 12)),
-    ],
-  );
-
-  Widget _buildStatusCard() {
-    final server = _server!;
-    final urls = <String>['http://127.0.0.1:$_port', ...server.lanOrigins];
-    return _card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  color: _running ? Palette.pine : Palette.danger,
-                  shape: BoxShape.circle,
-                  boxShadow: _running
-                      ? [
-                          BoxShadow(
-                            color: Palette.pine.withValues(alpha: 0.18),
-                            blurRadius: 8,
-                          ),
-                        ]
-                      : null,
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  _running ? 'Сервер работает' : 'Сервер остановлен',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              if (_running)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Palette.codeBg,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    'порт $_port',
-                    style: const TextStyle(
-                      color: _accent,
-                      fontSize: 12,
-                      fontFamily: 'monospace',
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (_running) ...[
-            for (final url in urls)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 5),
-                child: Row(
-                  children: [
-                    const Icon(Icons.link_rounded, size: 15, color: _muted),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: SelectableText(
-                        url,
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => _copy(url, 'Адрес'),
-                      child: const Padding(
-                        padding: EdgeInsets.all(5),
-                        child: Icon(
-                          Icons.copy_rounded,
-                          size: 16,
-                          color: _muted,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 6),
-            const Text(
-              'Пароль локального сервера (не ключ OpenCode API):',
-              style: TextStyle(color: _muted, fontSize: 11, height: 1.3),
-            ),
-            const SizedBox(height: 4),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: Palette.field,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                children: [
-                  const Text(
-                    'opencode : ',
-                    style: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 12,
-                      color: _muted,
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      _showToken ? server.token : '•' * 18,
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 12.5,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => setState(() => _showToken = !_showToken),
-                    child: Padding(
-                      padding: const EdgeInsets.all(5),
-                      child: Icon(
-                        _showToken
-                            ? Icons.visibility_off_rounded
-                            : Icons.visibility_rounded,
-                        size: 17,
-                        color: _muted,
-                      ),
-                    ),
-                  ),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => _copy(server.token, 'Пароль'),
-                    child: const Padding(
-                      padding: EdgeInsets.all(5),
-                      child: Icon(Icons.copy_rounded, size: 17, color: _muted),
-                    ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 6),
-            const Text(
-              'Этот логин/пароль нужны официальному клиенту для входа в ваш локальный сервер. Ключ OpenCode API вводится ниже в блоке «Модель» → поле API Key.',
-              style: TextStyle(color: _muted, fontSize: 11.5, height: 1.35),
-            ),
-          ],
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: _running
-                ? OutlinedButton.icon(
-                    onPressed: _busy ? null : _toggleServer,
-                    icon: const Icon(Icons.stop_circle_outlined),
-                    label: const Text('Остановить сервер'),
-                  )
-                : FilledButton.icon(
-                    onPressed: _busy ? null : _toggleServer,
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: const Text('Запустить сервер'),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPairingCard() {
-    final server = _server!;
-    final remaining = _secondsLeft;
-    final mins = remaining ~/ 60;
-    final secs = (remaining % 60).toString().padLeft(2, '0');
-    return _card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionTitle(
-            Icons.qr_code_2_rounded,
-            'Подключение официального приложения',
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Создайте одноразовый код и отсканируйте QR в приложении OpenCode (Android/iOS), либо вставьте ссылку в поле подключения. Код действует 5 минут.',
-            style: TextStyle(color: _muted, fontSize: 12, height: 1.35),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              FilledButton.tonalIcon(
-                onPressed: (!_running || _busy) ? null : _newPairing,
-                icon: const Icon(Icons.add_link_rounded, size: 18),
-                label: Text(
-                  _pairing == null ? 'Создать код подключения' : 'Новый код',
+            const Divider(height: 1, color: Palette.border),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
+              child: Text(
+                'РАЗДЕЛЫ',
+                style: TextStyle(
+                  fontSize: 10,
+                  letterSpacing: 1.1,
+                  color: Palette.muted,
+                  fontFamily: 'monospace',
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const Spacer(),
-              if (_pairing != null)
-                Text(
-                  '$mins:$secs',
+            ),
+            _drawerItem(_Section.server, Icons.dns_outlined, 'Сервер'),
+            _drawerItem(_Section.pairing, Icons.link_rounded, 'Подключение'),
+            _drawerItem(_Section.model, Icons.key_rounded, 'OpenCode API'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+              child: ListTile(
+                dense: true,
+                visualDensity: const VisualDensity(vertical: -1),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                leading: const Icon(
+                  Icons.folder_outlined,
+                  size: 19,
+                  color: Palette.muted,
+                ),
+                title: const Text('Файлы', style: TextStyle(fontSize: 14)),
+                trailing: Text(
+                  '${_topics.length}/${_files.length}',
                   style: const TextStyle(
                     fontFamily: 'monospace',
-                    color: _accent,
-                    fontSize: 13,
+                    fontSize: 10.5,
+                    color: Palette.muted,
                   ),
                 ),
-            ],
-          ),
-          if (_pairing != null) ...[
-            const SizedBox(height: 14),
-            if (_pairLink != null) ...[
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: QrImageView(
-                    data: _pairLink!,
-                    version: QrVersions.auto,
-                    size: 220,
-                    backgroundColor: Colors.white,
-                    eyeStyle: const QrEyeStyle(
-                      eyeShape: QrEyeShape.square,
-                      color: Colors.black,
-                    ),
-                    dataModuleStyle: const QrDataModuleStyle(
-                      dataModuleShape: QrDataModuleShape.square,
-                      color: Colors.black,
-                    ),
-                  ),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  unawaited(_openFiles());
+                },
+              ),
+            ),
+            _drawerItem(_Section.logs, Icons.receipt_long_outlined, 'Журнал'),
+            const Spacer(),
+            const Divider(height: 1, color: Palette.border),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              child: Text(
+                '${server?.llm.model ?? 'deepseek-v4.1-flash'}\n${server?.llm.providerName ?? 'OpenCode Go'} · v2.1.0-mobile',
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 10.5,
+                  color: Palette.muted,
+                  height: 1.55,
                 ),
               ),
-              const SizedBox(height: 8),
-              Center(
-                child: Text(
-                  'Сканируйте камерой в приложении OpenCode',
-                  style: TextStyle(color: _muted, fontSize: 11.5),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Palette.field,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: SelectableText(
-                        _pairLink!,
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 10.5,
-                          height: 1.35,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => _copy(_pairLink!, 'Код'),
-                      child: const Padding(
-                        padding: EdgeInsets.all(4),
-                        child: Icon(
-                          Icons.copy_rounded,
-                          size: 17,
-                          color: _muted,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _openInOfficialApp,
-                  icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                  label: const Text('Открыть в приложении OpenCode'),
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'На том же телефоне QR сканировать нечем — нажмите «Открыть в приложении OpenCode» (телефон должен быть в Wi‑Fi) или скопируйте ссылку и вставьте её в поле адреса сервера. Если Wi‑Fi нет — ручной ввод ниже.',
-                style: TextStyle(color: _muted, fontSize: 11.5, height: 1.35),
-              ),
-            ] else ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Palette.warnBg,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Palette.warnBorder),
-                ),
-                child: const Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.wifi_off_rounded,
-                      size: 18,
-                      color: Palette.warnInk,
-                    ),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Не найден Wi‑Fi/LAN адрес телефона. Официальное приложение не принимает pairing-ссылку только с 127.0.0.1 — подключитесь вручную по адресу и паролю ниже.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Palette.warnInk,
-                          height: 1.35,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ],
-          const SizedBox(height: 14),
-          const Divider(color: _panelBorder, height: 1),
-          const SizedBox(height: 12),
-          const Text(
-            'Или вручную в приложении OpenCode («Ввести сервер вручную»):',
-            style: TextStyle(fontSize: 12.5),
-          ),
-          const SizedBox(height: 8),
-          _manualRow('Адрес', 'http://127.0.0.1:$_port'),
-          const SizedBox(height: 6),
-          _manualRow('Логин', 'opencode'),
-          const SizedBox(height: 6),
-          _manualRow('Пароль', server.token, obscure: !_showToken),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _manualRow(String label, String value, {bool obscure = false}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: Palette.field,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 54,
-            child: Text(
-              label,
-              style: const TextStyle(color: _muted, fontSize: 11.5),
-            ),
+  Widget _drawerItem(_Section section, IconData icon, String label) {
+    final selected = _section == section;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      child: ListTile(
+        dense: true,
+        visualDensity: const VisualDensity(vertical: -1),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+        leading: Icon(
+          icon,
+          size: 19,
+          color: selected ? Palette.accent : Palette.muted,
+        ),
+        title: Text(
+          label,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
           ),
-          Expanded(
-            child: Text(
-              obscure ? '•' * 18 : value,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () => _copy(value, label),
-            child: const Padding(
-              padding: EdgeInsets.all(4),
-              child: Icon(Icons.copy_rounded, size: 16, color: _muted),
-            ),
-          ),
-        ],
+        ),
+        selected: selected,
+        selectedTileColor: Palette.field,
+        selectedColor: Palette.accent,
+        onTap: () {
+          Navigator.of(context).pop();
+          setState(() => _section = section);
+        },
       ),
     );
   }
 
-  Widget _buildModelCard() {
-    final server = _server!;
-    final configured = server.llm;
-    final hasKey = configured.apiKey.trim().isNotEmpty;
-    return _card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionTitle(Icons.vpn_key_outlined, 'OpenCode API'),
-          const SizedBox(height: 6),
-          const Text(
-            'Вставьте ключ OpenCode (oc_sk_…). Всё остальное настроится само: OpenCode Go, модель DeepSeek V4.1 Flash 1214 (deepseek-v4.1-flash), режим по умолчанию.',
-            style: TextStyle(color: _muted, fontSize: 11.5, height: 1.35),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _apiKeyCtrl,
-            obscureText: !_showApiKey,
-            decoration: InputDecoration(
-              labelText: 'API Key OpenCode',
-              hintText: 'oc_sk_…',
-              suffixIcon: IconButton(
-                icon: Icon(
-                  _showApiKey
-                      ? Icons.visibility_off_rounded
-                      : Icons.visibility_rounded,
-                  size: 19,
-                  color: _muted,
-                ),
-                onPressed: () => setState(() => _showApiKey = !_showApiKey),
-              ),
-            ),
-            autocorrect: false,
-            enableSuggestions: false,
-          ),
-          if (hasKey) ...[
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: Palette.field,
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(color: Palette.border),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.check_circle_outline_rounded,
-                    size: 17,
-                    color: Palette.pine,
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      '${configured.providerName} · ${configured.model}',
-                      style: const TextStyle(fontSize: 12),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _saveOpenCodeKey,
-              icon: const Icon(Icons.key_rounded, size: 18),
-              label: const Text('Сохранить ключ OpenCode'),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(top: 8, bottom: 4),
-              iconColor: _muted,
-              collapsedIconColor: _muted,
-              title: const Text(
-                'Дополнительно: другая модель или Base URL',
-                style: TextStyle(color: _muted, fontSize: 12),
-              ),
+  Future<void> _openFiles() async {
+    final server = _server;
+    if (server == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => NotesScreen(server: server)),
+    );
+    await _refreshFiles();
+  }
+
+  Widget _buildBody() {
+    if (!_ready) {
+      if (_initError != null) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(
-                  controller: _baseUrlCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Base URL',
-                    hintText: 'https://opencode.ai/inference/go/openai/v1',
-                  ),
-                  keyboardType: TextInputType.url,
-                  autocorrect: false,
+                const Icon(
+                  Icons.error_outline_rounded,
+                  color: Palette.danger,
+                  size: 36,
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: TextField(
-                        controller: _modelCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Модель',
-                          hintText: 'deepseek-v4.1-flash',
-                        ),
-                        autocorrect: false,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 3,
-                      child: TextField(
-                        controller: _providerCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Provider ID',
-                        ),
-                        autocorrect: false,
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 12),
+                const Text(
+                  'Не удалось запустить сервер',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                 ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Модель понимает картинки (vision)',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ),
-                    Switch(
-                      value: _vision,
-                      onChanged: (value) => setState(() => _vision = value),
-                    ),
-                  ],
-                ),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _saveModel,
-                    icon: const Icon(Icons.save_outlined, size: 17),
-                    label: const Text('Сохранить вручную'),
-                  ),
+                const SizedBox(height: 8),
+                SelectableText(
+                  _initError!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Palette.muted, fontSize: 12.5),
                 ),
               ],
             ),
           ),
-        ],
-      ),
-    );
+        );
+      }
+      return const Center(
+        child: CircularProgressIndicator(strokeWidth: 2, color: Palette.accent),
+      );
+    }
+    return switch (_section) {
+      _Section.server => _serverPage(),
+      _Section.pairing => _pairingPage(),
+      _Section.model => _modelPage(),
+      _Section.logs => _logsPage(),
+    };
   }
 
-  Widget _buildWorkspaceCard() {
+  Widget _label(String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: 10.5,
+        letterSpacing: 1.0,
+        color: Palette.muted,
+        fontFamily: 'monospace',
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+
+  Widget _hr() =>
+      const Divider(height: 30, thickness: 1, color: Palette.border);
+
+  Widget _mutedText(String text) => Text(
+    text,
+    style: const TextStyle(color: Palette.muted, fontSize: 12.5, height: 1.42),
+  );
+
+  Widget _serverPage() {
     final server = _server!;
-    return _card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionTitle(Icons.folder_outlined, 'Рабочая папка'),
-          const SizedBox(height: 6),
-          const Text(
-            'Необязательное файловое пространство: заметки, документы, код — всё, что попросите сохранить. Обычный чат работает и без файлов; агент читает и пишет только внутри этой папки.',
-            style: TextStyle(color: _muted, fontSize: 11.5, height: 1.35),
+    final urls = <String>['http://127.0.0.1:$_port', ...server.lanOrigins];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: _running ? Palette.pine : Palette.danger,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                _running ? 'Сервер работает' : 'Сервер остановлен',
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (_running)
+              Text(
+                'порт $_port',
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                  color: Palette.muted,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: double.infinity,
+          child: _running
+              ? OutlinedButton.icon(
+                  onPressed: _busy ? null : _toggleServer,
+                  icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                  label: const Text('Остановить сервер'),
+                )
+              : FilledButton.icon(
+                  onPressed: _busy ? null : _toggleServer,
+                  icon: const Icon(Icons.play_arrow_rounded, size: 19),
+                  label: const Text('Запустить сервер'),
+                ),
+        ),
+        _hr(),
+        if (_running) ...[
+          _label('АДРЕСА'),
+          for (final url in urls) _copyRow(url, mono: true),
+          const SizedBox(height: 18),
+          _label('ПАРОЛЬ ЛОКАЛЬНОГО СЕРВЕРА'),
+          _mutedText(
+            'Логин opencode. Это вход для официального клиента, а не ключ OpenCode API.',
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Row(
             children: [
+              const Text(
+                'opencode / ',
+                style: TextStyle(fontFamily: 'monospace', fontSize: 13),
+              ),
               Expanded(
                 child: Text(
-                  '${_topics.length} папок · ${_files.length} файлов',
-                  style: const TextStyle(color: _muted, fontSize: 11.5),
+                  _showToken ? server.token : '•' * 22,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
                 ),
               ),
               IconButton(
-                tooltip: 'Обновить',
-                onPressed: _refreshFiles,
+                tooltip: 'Показать пароль',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() => _showToken = !_showToken),
+                icon: Icon(
+                  _showToken
+                      ? Icons.visibility_off_rounded
+                      : Icons.visibility_rounded,
+                  size: 18,
+                  color: Palette.muted,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Копировать пароль',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _copy(server.token, 'Пароль'),
                 icon: const Icon(
-                  Icons.refresh_rounded,
-                  size: 20,
-                  color: _muted,
+                  Icons.copy_rounded,
+                  size: 17,
+                  color: Palette.muted,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => NotesScreen(server: server),
-                  ),
-                );
-                await _refreshFiles();
-              },
-              icon: const Icon(Icons.account_tree_outlined, size: 18),
-              label: const Text('Открыть файлы'),
-            ),
+          const SizedBox(height: 8),
+          _mutedText(
+            'Сервер слушает Wi‑Fi и localhost; пока он запущен, Android держит процесс в фоне через уведомление.',
           ),
-          const SizedBox(height: 10),
-          SelectableText(
-            server.workspaceDir,
-            style: const TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 9.5,
-              color: _muted,
-            ),
+        ] else ...[
+          _mutedText(
+            'Запустите сервер, чтобы подключить официальное приложение OpenCode на этом телефоне.',
           ),
         ],
-      ),
+      ],
     );
   }
 
-  Widget _buildLogsCard() {
-    return _card(
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          childrenPadding: const EdgeInsets.only(top: 6),
-          iconColor: _muted,
-          collapsedIconColor: _muted,
-          title: Row(
+  Widget _copyRow(String value, {bool mono = false}) => Container(
+    padding: const EdgeInsets.symmetric(vertical: 7),
+    decoration: BoxDecoration(
+      border: Border(
+        bottom: BorderSide(color: Palette.border.withValues(alpha: 0.55)),
+      ),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: SelectableText(
+            value,
+            style: TextStyle(
+              fontFamily: mono ? 'monospace' : null,
+              fontSize: mono ? 12.5 : 13,
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Копировать',
+          visualDensity: VisualDensity.compact,
+          onPressed: () => _copy(value, 'Текст'),
+          icon: const Icon(Icons.copy_rounded, size: 16, color: Palette.muted),
+        ),
+      ],
+    ),
+  );
+
+  Widget _pairingPage() {
+    final server = _server!;
+    if (!_running) {
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _label('ПОДКЛЮЧЕНИЕ'),
+          _mutedText('Сначала запустите сервер в разделе «Сервер».'),
+        ],
+      );
+    }
+    final remaining = _secondsLeft;
+    final mins = remaining ~/ 60;
+    final secs = (remaining % 60).toString().padLeft(2, '0');
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
+      children: [
+        _label('БЫСТРОЕ ПОДКЛЮЧЕНИЕ'),
+        _mutedText(
+          'Одноразовый код на 5 минут. Отсканируйте QR в приложении OpenCode (Android/iOS) или откройте ссылку на этом же телефоне.',
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: (!_running || _busy) ? null : _newPairing,
+            icon: const Icon(Icons.add_link_rounded, size: 18),
+            label: Text(
+              _pairing == null ? 'Создать код подключения' : 'Новый код',
+            ),
+          ),
+        ),
+        if (_pairing != null) ...[
+          const SizedBox(height: 12),
+          Row(
             children: [
-              const Icon(Icons.article_outlined, color: _accent, size: 19),
-              const SizedBox(width: 8),
-              const Text(
-                'Журнал сервера',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+              Expanded(
+                child: _mutedText(
+                  _pairLink != null
+                      ? 'Код действует до истечения таймера'
+                      : 'Нет Wi‑Fi/LAN адреса — используйте ручной ввод',
+                ),
               ),
-              const Spacer(),
               Text(
-                '${_logs.length}',
-                style: const TextStyle(color: _muted, fontSize: 12),
+                '$mins:$secs',
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 13,
+                  color: Palette.accent,
+                ),
               ),
             ],
           ),
-          children: [
+          if (_pairLink != null) ...[
+            const SizedBox(height: 14),
+            Center(
+              child: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: QrImageView(
+                  data: _pairLink!,
+                  version: QrVersions.auto,
+                  size: 206,
+                  backgroundColor: Colors.white,
+                  eyeStyle: const QrEyeStyle(
+                    eyeShape: QrEyeShape.square,
+                    color: Colors.black,
+                  ),
+                  dataModuleStyle: const QrDataModuleStyle(
+                    dataModuleShape: QrDataModuleShape.square,
+                    color: Colors.black,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
             Container(
-              width: double.infinity,
-              constraints: const BoxConstraints(maxHeight: 220),
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
               decoration: BoxDecoration(
                 color: Palette.field,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: Palette.border),
               ),
-              child: _logs.isEmpty
-                  ? const Text(
-                      'Пусто',
-                      style: TextStyle(
-                        color: _muted,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      _pairLink!,
+                      style: const TextStyle(
                         fontFamily: 'monospace',
-                        fontSize: 11,
-                      ),
-                    )
-                  : SingleChildScrollView(
-                      child: SelectableText(
-                        _logs.reversed.take(40).toList().reversed.join('\n'),
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 10.5,
-                          height: 1.35,
-                          color: Palette.ink,
-                        ),
+                        fontSize: 10.5,
+                        height: 1.4,
+                        color: Palette.muted,
                       ),
                     ),
+                  ),
+                  IconButton(
+                    tooltip: 'Копировать ссылку',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _copy(_pairLink!, 'Код'),
+                    icon: const Icon(
+                      Icons.copy_rounded,
+                      size: 16,
+                      color: Palette.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _openInOfficialApp,
+                icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                label: const Text('Открыть в приложении OpenCode'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _mutedText(
+              'На том же телефоне QR сканировать нечем: нажмите «Открыть в приложении OpenCode» (нужен Wi‑Fi) или вставьте ссылку в поле адреса сервера.',
+            ),
+          ] else ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Palette.warnBg,
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: Palette.warnBorder),
+              ),
+              child: const Text(
+                'Не найден Wi‑Fi/LAN адрес телефона. Официальное приложение не принимает pairing-ссылку только с 127.0.0.1 — используйте ручной ввод ниже.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Palette.warnInk,
+                  height: 1.38,
+                ),
+              ),
+            ),
+          ],
+        ],
+        _hr(),
+        _label('ВРУЧНУЮ В ОФИЦИАЛЬНОМ ПРИЛОЖЕНИИ'),
+        _mutedText('«Ввести сервер вручную» → адрес, логин и пароль:'),
+        const SizedBox(height: 6),
+        _manualRow('Адрес', 'http://127.0.0.1:$_port'),
+        _manualRow('Логин', 'opencode'),
+        _manualRow('Пароль', server.token, obscure: !_showToken),
+      ],
+    );
+  }
+
+  Widget _manualRow(String label, String value, {bool obscure = false}) =>
+      Container(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: Palette.border.withValues(alpha: 0.55)),
+          ),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 58,
+              child: Text(
+                label,
+                style: const TextStyle(color: Palette.muted, fontSize: 12),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                obscure ? '•' * 20 : value,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12.5),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Копировать $label',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _copy(value, label),
+              icon: const Icon(
+                Icons.copy_rounded,
+                size: 16,
+                color: Palette.muted,
+              ),
             ),
           ],
         ),
-      ),
+      );
+
+  Widget _modelPage() {
+    final server = _server!;
+    final configured = server.llm;
+    final hasKey = configured.apiKey.trim().isNotEmpty;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
+      children: [
+        _label('OPENCODE API'),
+        _mutedText(
+          'Вставьте ключ OpenCode (oc_sk_…). Всё остальное настроится само: OpenCode Go, модель DeepSeek V4.1 Flash 1214 (deepseek-v4.1-flash), режим по умолчанию.',
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _apiKeyCtrl,
+          obscureText: !_showApiKey,
+          decoration: InputDecoration(
+            labelText: 'API Key OpenCode',
+            hintText: 'oc_sk_…',
+            suffixIcon: IconButton(
+              icon: Icon(
+                _showApiKey
+                    ? Icons.visibility_off_rounded
+                    : Icons.visibility_rounded,
+                size: 19,
+                color: Palette.muted,
+              ),
+              onPressed: () => setState(() => _showApiKey = !_showApiKey),
+            ),
+          ),
+          autocorrect: false,
+          enableSuggestions: false,
+        ),
+        if (hasKey) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Icon(
+                Icons.check_circle_outline_rounded,
+                size: 16,
+                color: Palette.pine,
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  '${configured.providerName} · ${configured.model}',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontFamily: 'monospace',
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: _saveOpenCodeKey,
+            icon: const Icon(Icons.key_rounded, size: 18),
+            label: const Text('Сохранить ключ OpenCode'),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(top: 8, bottom: 4),
+            iconColor: Palette.muted,
+            collapsedIconColor: Palette.muted,
+            title: const Text(
+              'Дополнительно: другая модель или Base URL',
+              style: TextStyle(color: Palette.muted, fontSize: 12),
+            ),
+            children: [
+              TextField(
+                controller: _baseUrlCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Base URL',
+                  hintText: 'https://opencode.ai/inference/go/openai/v1',
+                ),
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: TextField(
+                      controller: _modelCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Модель',
+                        hintText: 'deepseek-v4.1-flash',
+                      ),
+                      autocorrect: false,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: _providerCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Provider ID',
+                      ),
+                      autocorrect: false,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Модель понимает картинки (vision)',
+                      style: TextStyle(fontSize: 12.5),
+                    ),
+                  ),
+                  Switch(
+                    value: _vision,
+                    onChanged: (value) => setState(() => _vision = value),
+                  ),
+                ],
+              ),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _saveModel,
+                  icon: const Icon(Icons.save_outlined, size: 17),
+                  label: const Text('Сохранить вручную'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        _hr(),
+        _label('ТЕКУЩАЯ КОНФИГУРАЦИЯ'),
+        _manualRow('Base URL', configured.baseUrl),
+        _manualRow('Модель', configured.model),
+        _manualRow('Provider', configured.providerId),
+        const SizedBox(height: 10),
+        _mutedText(
+          'Ключ хранится только в приватной папке приложения и не показывается в API/логах. Для OpenCode Go используется заголовок x-opencode-session.',
+        ),
+      ],
+    );
+  }
+
+  Widget _logsPage() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+      children: [
+        Row(
+          children: [
+            Expanded(child: _label('ЖУРНАЛ СЕРВЕРА')),
+            Text(
+              '${_logs.length}',
+              style: const TextStyle(
+                color: Palette.muted,
+                fontSize: 12,
+                fontFamily: 'monospace',
+              ),
+            ),
+            IconButton(
+              tooltip: 'Копировать журнал',
+              visualDensity: VisualDensity.compact,
+              onPressed: _logs.isEmpty
+                  ? null
+                  : () => _copy(_logs.join('\n'), 'Журнал'),
+              icon: const Icon(
+                Icons.copy_rounded,
+                size: 16,
+                color: Palette.muted,
+              ),
+            ),
+          ],
+        ),
+        Container(
+          height: 480,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Palette.codeBg,
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: Palette.border),
+          ),
+          child: SingleChildScrollView(
+            child: SelectableText(
+              _logs.isEmpty ? 'Пока пусто' : _logs.join('\n'),
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 10.5,
+                height: 1.5,
+                color: Palette.codeText,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _mutedText(
+          'Журнал хранится только в памяти и очищается при перезапуске. Ключи и тексты сообщений в него не пишутся.',
+        ),
+      ],
     );
   }
 }

@@ -115,7 +115,7 @@ flutter build apk --debug                     # APK: build/app/outputs/flutter-a
 - `lib/server/store.dart` — модель сессии/сообщений и JSON-персистентность.
 - `lib/server/settings.dart` — токен и настройки LLM.
 - `lib/server/events.dart`, `lib/server/util.dart` — шина событий и утилиты.
-- `lib/main.dart` — Flutter UI: статус, pairing/QR, модель, рабочая папка, журнал.
+- `lib/main.dart` — Flutter UI с боковым меню разделов (Сервер, Подключение, OpenCode API, Файлы, Журнал).
 - `android/.../ServerKeepAliveService.kt`, `MainActivity.kt` — foreground service и MethodChannel.
 - `test/server_contract_test.dart` — сквозной контрактный тест с mock-провайдером.
 

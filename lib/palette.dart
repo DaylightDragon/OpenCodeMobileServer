@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
 
-/// Warm editorial "paper & ink" palette: no neon, flat hairline surfaces, rust/pine accents.
+/// Cool "graphite & steel" palette: flat surfaces, hairlines, muted accents, no glow.
 class Palette {
-  static const bg = Color(0xFFF2ECE1);
-  static const panel = Color(0xFFFBF8F1);
-  static const field = Color(0xFFEEE6D8);
-  static const border = Color(0xFFD9CFBD);
-  static const ink = Color(0xFF2A251E);
-  static const muted = Color(0xFF7C7262);
-  static const accent = Color(0xFFA64B2A);
-  static const pine = Color(0xFF3D5A4C);
-  static const danger = Color(0xFF9B3B2E);
-  static const codeBg = Color(0xFFF0E8D9);
-  static const codeText = Color(0xFF3B332A);
-  static const warnBg = Color(0xFFF6E8CE);
-  static const warnBorder = Color(0xFFD7B26B);
-  static const warnInk = Color(0xFF6B4A17);
+  static const bg = Color(0xFF0E1114);
+  static const panel = Color(0xFF14181C);
+  static const field = Color(0xFF1A2025);
+  static const border = Color(0xFF2A3138);
+  static const ink = Color(0xFFE7EBEF);
+  static const muted = Color(0xFF8A949E);
+  static const accent = Color(0xFF78A6C8);
+  static const pine = Color(0xFF7FA58F);
+  static const danger = Color(0xFFC46E6E);
+  static const codeBg = Color(0xFF0B0F12);
+  static const codeText = Color(0xFFCBD4DC);
+  static const warnBg = Color(0xFF201B12);
+  static const warnBorder = Color(0xFF584A2D);
+  static const warnInk = Color(0xFFD6BC84);
 }
