@@ -237,5 +237,22 @@ class L10n {
     'Python-код…': 'Python code…',
     'Текст ячейки…': 'Cell text…',
     '(нет вывода)': '(no output)',
+    // incoming files ("Open with" / share)
+    'Открыть в рабочей папке': 'Open in workspace',
+    '{name} · {size} · {mime}': '{name} · {size} · {mime}',
+    'В папку': 'Into folder',
+    'Заменить файл': 'Replace file',
+    'Папка (пусто = корень)': 'Folder (empty = root)',
+    'например, Учёба/Математика': 'e.g. Study/Math',
+    'Заменить файл {path}?': 'Replace file {path}?',
+    'Заменить': 'Replace',
+    'Выберите файл': 'Choose a file',
+    'Выбрать файл для замены': 'Choose file to replace',
+    'Выбранный файл': 'Selected file',
+    'Файл не выбран': 'No file selected',
+    'Входящий файл больше 50 МБ': 'Incoming file is larger than 50 MB',
+    'Не удалось открыть файл из другого приложения':
+        'Could not open the file from the other app',
+    'Файл сохранён: {path}': 'File saved: {path}',
   };
 }

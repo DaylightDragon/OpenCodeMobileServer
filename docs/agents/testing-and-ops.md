@@ -42,7 +42,10 @@ docs/test fake strings.
     notebook tools in the next step;
   - notebooks: create/edit/revision conflict, run cell/upTo/from/all, outputs persisted to .ipynb, read cell, micropip
     package manifest/env file, invalid package/path rejection, error output, timeout restart, kernel switch/dispose,
-    interrupt, unavailable-kernel error.
+    interrupt, unavailable-kernel error;
+  - workspace bytes import (`writeWorkspaceBytes`): writes binary, emits `workspace.updated`, rejects traversal/hidden paths.
+- Android intent handling (`IncomingFileHandler`) is compiled by `flutter build apk --debug`; manual device check:
+  open/share a file with OpenCode Server, import into folder and replace an existing file.
 - `test/document_tools_test.dart`
   - document read/search/edit, encodings/DTD rejection, safe archives, output token budget;
   - Flate-compressed PDF extraction + 32 MiB PDF stream-cap rejection; ZIP symlink-metadata preflight rejection.

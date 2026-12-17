@@ -11,6 +11,9 @@ Everything stays on the phone: chats, files, limits tracking and optional Jupyte
 - **Chat from the official OpenCode app** — pair by QR/deep link or enter the address and password
   manually. Your model API key (OpenCode Go, OpenRouter, DeepSeek, Groq, local Ollama, etc.) is stored
   encrypted on the device with Android Keystore.
+- **Open with / share into workspace** — pick “Open with → OpenCode Server” for a file in any Android
+  app (or share it to this app) and choose a workspace folder/filename or replace an existing workspace
+  file. Incoming files are copied into private storage (up to 50 MB); no storage permissions are needed.
 - **Workspace files** — browse, create, rename, preview and edit notes and documents in the app.
   The assistant can read and edit text, Markdown, PDF, DOCX/XLSX/PPTX, ODT/ODS/ODP and EPUB files,
   work with archives and fetch web pages. Files stay inside the app's private workspace.

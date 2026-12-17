@@ -30,15 +30,22 @@ class _NotesScreenState extends State<NotesScreen> {
   final _searchCtrl = TextEditingController();
   bool _loading = true;
   String? _error;
+  StreamSubscription<Map<String, dynamic>>? _workspaceSubscription;
 
   @override
   void initState() {
     super.initState();
+    _workspaceSubscription = widget.server.bus.stream.listen((event) {
+      if (event['type'] == 'workspace.updated' && mounted) {
+        unawaited(_load());
+      }
+    });
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    _workspaceSubscription?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }

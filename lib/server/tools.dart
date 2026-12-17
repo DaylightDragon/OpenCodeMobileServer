@@ -265,6 +265,27 @@ class WorkspaceTools {
     await documents.invalidate(target.path);
   }
 
+  /// Validate a workspace-relative path used for UI imports (no traversal,
+  /// absolute paths or hidden segments) and write raw bytes.
+  Future<void> writeWorkspaceBytes(String relativePath, List<int> bytes) async {
+    final clean = relativePath.trim().replaceAll('\\', '/');
+    if (clean.isEmpty || clean.startsWith('/')) {
+      throw ArgumentError('Invalid workspace path: $relativePath');
+    }
+    final segments = clean.split('/');
+    for (final segment in segments) {
+      if (segment.isEmpty ||
+          segment == '.' ||
+          segment == '..' ||
+          segment.startsWith('.')) {
+        throw ArgumentError('Invalid workspace path: $relativePath');
+      }
+    }
+    final target = fs.locate(clean, primaryOnly: true);
+    await target.store.writeBytes(target.path, bytes);
+    await documents.invalidate(target.path);
+  }
+
   Future<void> createWorkspaceTopic(String name) async {
     final cleaned = name.trim();
     if (cleaned.isEmpty ||

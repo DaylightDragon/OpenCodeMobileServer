@@ -74,6 +74,8 @@
   `flutter_localizations` and `supportedLocales: en, ru`. All main/Files/limits/notebook UI strings go through `L10n.t`.
 - User-facing README: `README.md` (English, user-first) with a link to `README.ru.md` (Russian). Detailed developer docs
   remain in `docs/agents/`.
+- Incoming file dialog (`lib/incoming_file_dialog.dart`): shown from root home page for Android Open-with/Share files;
+  folder import or replacing a workspace file; localized via `L10n`.
 
 ## Launcher icon & assets
 

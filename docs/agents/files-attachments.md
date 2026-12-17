@@ -81,6 +81,24 @@ Runs once after idempotency checks (retries with the same message ID return earl
   workspace/tmp; files in workspace can be attached by reference and are not copied/moved (only `tmp/uploads` staged
   paths move into session folder).
 
+## Incoming files (Android "Open with" / share)
+
+- `AndroidManifest.xml`: `MainActivity` intent-filters for `ACTION_VIEW` (`content://` and `file://`, mime `*/*`)
+  and `ACTION_SEND`/`ACTION_SEND_MULTIPLE` (`*/*`). No storage permission is requested; content URIs are read via
+  `ContentResolver.openInputStream` while the temporary grant is valid.
+- `IncomingFileHandler.kt` (channel `opencode_mobile_server/incoming`): on `onCreate`/`onNewIntent` copies incoming
+  URI(s) on a background executor to `cacheDir/incoming/incoming_*.bin` (50 MB cap, display name sanitized, mime from
+  resolver), queues JSON `{path,name,mime,size}` (or `{error:too_large|open_failed,name}`), and notifies Dart via
+  `incoming` event. Dart calls `takePending` (returns and clears queue) on init/resume/event; after handling each file
+  calls `cleanup {paths}` (deletes only files directly under `cacheDir/incoming`). Files older than 24 h are removed at
+  startup.
+- Flutter root (`_ServerHomePageState` in main.dart) drains the queue and shows `IncomingFileDialog`
+  (`lib/incoming_file_dialog.dart`, en/ru): **Into folder** (folder + filename fields, validates relative path, asks
+  confirmation if destination exists) or **Replace file** (searchable picker of existing workspace files, overwrites
+  bytes). Writes go through `OpenCodeServer.writeWorkspaceBytes` -> `WorkspaceTools.writeWorkspaceBytes`
+  (`FileStore.writeBytes`, rejects absolute/traversal/hidden paths, invalidates document cache, emits
+  `workspace.updated`; NotesScreen reloads the tree on that event). Imported files are ordinary workspace files.
+
 ## Files API summary
 
 See `api-opencode.md` filesystem routes. Key limits: `/api/fs/list|find|read` check `isInsideRoot([workspace, tmp])`;

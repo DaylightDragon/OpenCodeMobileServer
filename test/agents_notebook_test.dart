@@ -588,4 +588,39 @@ void main() {
       if (await temp.exists()) await temp.delete(recursive: true);
     }
   });
+  test('workspace bytes import validates path and emits workspace.updated', () async {
+    final temp = await Directory.systemTemp.createTemp('ocms_import_');
+    final server = OpenCodeServer(
+      dataDir: temp.path,
+      llm: LlmConfig(
+        baseUrl: 'http://127.0.0.1:1/v1',
+        apiKey: 'test-key',
+        model: 'test-model',
+        providerId: 'testprov',
+      ),
+    );
+    await server.init();
+    try {
+      final events = <String>[];
+      final sub = server.bus.stream.listen((e) => events.add(e['type'] as String));
+      await server.writeWorkspaceBytes('Учёба/лаб.bin', [0, 1, 2, 255]);
+      final target = server.tools.fs.locate('Учёба/лаб.bin', primaryOnly: true);
+      expect(await server.workspaceStore.readBytes(target.path), [0, 1, 2, 255]);
+      expect(await server.workspaceFiles(), contains('Учёба/лаб.bin'));
+      expect(events, contains('workspace.updated'));
+      await expectLater(
+        server.writeWorkspaceBytes('../escape.bin', [1]),
+        throwsA(isA<ArgumentError>()),
+      );
+      await expectLater(
+        server.writeWorkspaceBytes('.hidden/file.bin', [1]),
+        throwsA(isA<ArgumentError>()),
+      );
+      await sub.cancel();
+    } finally {
+      await server.dispose();
+      if (await temp.exists()) await temp.delete(recursive: true);
+    }
+  });
+
 }

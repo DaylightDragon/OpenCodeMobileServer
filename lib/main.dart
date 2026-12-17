@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'incoming_file_dialog.dart';
 import 'l10n.dart';
 import 'limits_controller.dart';
 import 'limits_page.dart';
@@ -190,6 +192,9 @@ class ServerHomePage extends StatefulWidget {
 class _ServerHomePageState extends State<ServerHomePage>
     with WidgetsBindingObserver {
   static const _keepAlive = MethodChannel('opencode_mobile_server/keepalive');
+  static const _incomingChannel = MethodChannel(
+    'opencode_mobile_server/incoming',
+  );
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   _Section _section = _Section.server;
   LimitsController? _limits;
@@ -201,6 +206,8 @@ class _ServerHomePageState extends State<ServerHomePage>
   String? _initError;
   int _port = 0;
 
+  final List<Map<String, dynamic>> _incomingQueue = [];
+  bool _processingIncoming = false;
   final List<String> _logs = [];
   List<String> _files = [];
   List<String> _topics = [];
@@ -222,19 +229,91 @@ class _ServerHomePageState extends State<ServerHomePage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _incomingChannel.setMethodCallHandler((call) async {
+      if (call.method == 'incoming') {
+        unawaited(_drainIncoming());
+      }
+      return null;
+    });
+    unawaited(_drainIncoming());
     unawaited(_bootstrap());
+  }
+
+  Future<void> _drainIncoming() async {
+    try {
+      final raw = await _incomingChannel.invokeMethod<Object?>('takePending');
+      if (raw == null) return;
+      final decoded = raw is String ? jsonDecode(raw) : raw;
+      if (decoded is! List) return;
+      var added = false;
+      for (final item in decoded) {
+        if (item is Map) {
+          _incomingQueue.add(Map<String, dynamic>.from(item));
+          added = true;
+        }
+      }
+      if (added) unawaited(_processIncoming());
+    } on MissingPluginException {
+      // Non-Android host/tests: no incoming intents.
+    } catch (error) {
+      _appendLog('incoming file error: $error');
+    }
+  }
+
+  Future<void> _processIncoming() async {
+    if (_processingIncoming || _incomingQueue.isEmpty) return;
+    final server = _server;
+    if (!_ready || server == null || !mounted) return;
+    _processingIncoming = true;
+    final file = _incomingQueue.first;
+    final tempPath = file['path'] as String? ?? '';
+    try {
+      final error = file['error'] as String?;
+      if (error == 'too_large') {
+        _showSnack(L10n.t('Входящий файл больше 50 МБ'));
+      } else if (error != null) {
+        _showSnack(L10n.t('Не удалось открыть файл из другого приложения'));
+      } else if (tempPath.isNotEmpty) {
+        final saved = await showIncomingFileDialog(
+          context,
+          server: server,
+          file: file,
+        );
+        if (saved != null && saved.isNotEmpty) {
+          await _refreshFiles();
+          _showSnack(L10n.t('Файл сохранён: {path}', {'path': saved}));
+        }
+      }
+    } catch (error) {
+      _showSnack(L10n.t('Ошибка: {error}', {'error': '$error'}));
+    } finally {
+      if (_incomingQueue.isNotEmpty) _incomingQueue.removeAt(0);
+      if (tempPath.isNotEmpty) {
+        try {
+          await _incomingChannel.invokeMethod<void>('cleanup', {
+            'paths': [tempPath],
+          });
+        } on MissingPluginException {
+          // ignore
+        } catch (_) {}
+      }
+      _processingIncoming = false;
+      if (_incomingQueue.isNotEmpty) unawaited(_processIncoming());
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _ready) {
       unawaited(_refreshFiles());
+      unawaited(_drainIncoming());
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _incomingChannel.setMethodCallHandler(null);
     _ticker?.cancel();
     _limits?.dispose();
     final server = _server;
@@ -307,6 +386,7 @@ class _ServerHomePageState extends State<ServerHomePage>
         }),
       );
       if (mounted) setState(() {});
+      unawaited(_processIncoming());
     } catch (error) {
       _initError = '$error';
       if (mounted) setState(() {});

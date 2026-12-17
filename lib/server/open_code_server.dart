@@ -375,6 +375,11 @@ class OpenCodeServer {
   Future<void> writeWorkspaceText(String relativePath, String content) =>
       tools.writeWorkspaceText(relativePath, content);
 
+  Future<void> writeWorkspaceBytes(String relativePath, List<int> bytes) async {
+    await tools.writeWorkspaceBytes(relativePath, bytes);
+    bus.emit('workspace.updated', {'path': relativePath});
+  }
+
   Future<void> createWorkspaceTopic(String name) =>
       tools.createWorkspaceTopic(name);
 
