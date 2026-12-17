@@ -103,8 +103,10 @@ workspace keys; service accounts not covered by Go Teams).
 
 ## Notebook tools
 
-- `notebook_create(path, cells?)`, `notebook_read(path, cellId?)` (compact cell/output previews), `notebook_edit(path,
-  operations, expectedRevision?)` (set_source/set_type/insert/delete/move/clear_outputs, revision conflict error),
+- `notebook_create(path, cells?)`, `notebook_read(path, cellId?)` (compact cell/output previews with `sourceVersion` and
+  `tags`), `notebook_edit(path, operations, expectedRevision?)` (set_source/set_type/set_tags/insert/delete/move/
+  clear_outputs; per-op `expectedVersion` gives cell conflict errors with current server source/version, revision
+  conflict error),
   `notebook_run(path, cellId?, mode cell|upTo|from|all, timeoutSeconds 1..120)`, `notebook_interrupt`/`notebook_restart`,
   `notebook_install(path, packages, timeoutSeconds)` (micropip; `pyodide.loadPackage("micropip")` runs at kernel boot and is retried before install). Results are clipped to 24k chars; Python runs in Pyodide. Installable: pure-Python wheels from PyPI and Pyodide-built packages (numpy/pandas/matplotlib/sympy/rdflib…); no native/source builds.
 

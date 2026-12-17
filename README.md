@@ -24,7 +24,8 @@ Everything stays on the phone: chats, files, limits tracking and optional Jupyte
     change in build mode.
 - **Jupyter notebooks (.ipynb)** — open a notebook from **Files** to edit and run cells on the phone:
   - add, edit, move and delete code or Markdown cells, run one cell, all cells above/below or the
-    whole notebook;
+    whole notebook; cells with Jupyter tags `hide-input`, `hide-output`, `remove-cell`, `hide-cell`,
+    etc. are collapsed to a compact row until tapped, keeping long lecture notebooks readable;
   - Python runs locally in **Pyodide** (CPython in WebAssembly) with a virtual filesystem that is
     isolated from app files and the phone storage; no Termux or root needed;
   - install Python packages from inside a conversation (`notebook_install`) — micropip works with
@@ -38,6 +39,10 @@ Everything stays on the phone: chats, files, limits tracking and optional Jupyte
   - First start of the Python kernel downloads Pyodide from the internet (CDN); it needs a network
     connection. There is no OS-level access to app files from notebook code, but user code can use
     the network.
+  - User and assistant edits merge per cell. If both changed the same cell, the app pauses saving
+    and shows both versions (yours / server) to choose from, including a cell deleted by the model.
+    Edits are flushed when the app goes to background and reconciled with fresh server state on
+    resume; model edits are saved server-side even while the notebook screen is closed.
 - **Tools on demand** — the model only receives the core file tools plus a small `tool_load` tool;
   document/archive, web and notebook tools are loaded only when a conversation needs them, which
   keeps prompts shorter and cheaper.

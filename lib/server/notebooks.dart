@@ -15,6 +15,25 @@ class NotebookException implements Exception {
   String toString() => message;
 }
 
+/// Thrown when a `set_source` write carries a stale per-cell version:
+/// someone else (usually the model or another screen) edited the cell first.
+class NotebookConflictException extends NotebookException {
+  NotebookConflictException(
+    super.message, {
+    required this.cellId,
+    this.currentSource,
+    this.currentVersion,
+    this.cellDeleted = false,
+    this.revision,
+  });
+
+  final String cellId;
+  final String? currentSource;
+  final int? currentVersion;
+  final bool cellDeleted;
+  final int? revision;
+}
+
 class _RuntimeCell {
   _RuntimeCell({this.status = 'idle', List<Map<String, dynamic>>? outputs, this.executionCount})
     : outputs = outputs ?? <Map<String, dynamic>>[];
@@ -40,6 +59,8 @@ class _NotebookSession {
   int nextExecutionCount = 0;
   final Map<String, _RuntimeCell> runtime = {};
   final Map<String, _PendingOp> pending = {};
+  /// Per-cell source versions (in-memory, used for conflict detection).
+  final Map<String, int> cellVersions = {};
   String kernelState = 'stopped'; // stopped | starting | ready | error
   String? kernelError;
   String? pythonVersion;
@@ -67,6 +88,7 @@ class NotebookManager {
   String? _kernelPath;
   String? _runningPath;
   bool _disposed = false;
+  Future<void> _persistTail = Future<void>.value();
 
   static const _maxPackages = 30;
   static final _packagePattern = RegExp(r"^[A-Za-z0-9._+\[\]<>=!~,\s-]+$");
@@ -124,10 +146,16 @@ class NotebookManager {
     return session;
   }
 
-  Future<void> _save(_NotebookSession session) async {
+  Future<void> _save(_NotebookSession session) {
     session.doc.ensureEnvId();
     session.doc.pythonVersion = session.pythonVersion;
-    await tools.writeWorkspaceText(session.path, session.doc.encode());
+    final path = session.path;
+    final content = session.doc.encode();
+    final next = _persistTail.then(
+      (_) => tools.writeWorkspaceText(path, content),
+    );
+    _persistTail = next.catchError((Object _) {});
+    return next;
   }
 
   Future<void> _writeEnvManifest(_NotebookSession session) async {
@@ -174,6 +202,8 @@ class NotebookManager {
         'type': cell.cellType,
         'source': cell.source,
         'metadata': cell.metadata,
+        'tags': cell.tags,
+        'sourceVersion': session.cellVersions[cell.id] ?? 0,
         'executionCount': runtime?.executionCount ?? cell.executionCount,
         'status': runtime?.status ?? 'idle',
         'outputs': outputs,
@@ -253,13 +283,42 @@ class NotebookManager {
     }
     if (operations.isEmpty) return _snapshotOf(session);
     final draft = session.doc.clone();
+    final versions = Map<String, int>.from(session.cellVersions);
+    final clearedRuntime = <String>[];
     for (final op in operations) {
       final kind = asString(op['op']) ?? '';
       switch (kind) {
         case 'set_source':
-          final cell = draft.cellById(asString(op['cellId']) ?? '');
-          if (cell == null) throw NotebookException('Ячейка не найдена: ${op['cellId']}');
-          cell.source = asString(op['source']) ?? '';
+          final cellId = asString(op['cellId']) ?? '';
+          final expectedVersion = (op['expectedVersion'] as num?)?.toInt();
+          final cell = draft.cellById(cellId);
+          if (cell == null) {
+            if (expectedVersion != null) {
+              throw NotebookConflictException(
+                'Ячейка $cellId уже удалена',
+                cellId: cellId,
+                cellDeleted: true,
+                revision: session.revision,
+              );
+            }
+            throw NotebookException('Ячейка не найдена: $cellId');
+          }
+          final newSource = asString(op['source']) ?? '';
+          final currentVersion = versions[cellId] ?? 0;
+          if (cell.source == newSource) {
+            break;
+          }
+          if (expectedVersion != null && expectedVersion != currentVersion) {
+            throw NotebookConflictException(
+              'Конфликт изменений в ячейке $cellId: на сервере уже другая версия',
+              cellId: cellId,
+              currentSource: cell.source,
+              currentVersion: currentVersion,
+              revision: session.revision,
+            );
+          }
+          cell.source = newSource;
+          versions[cellId] = currentVersion + 1;
           break;
         case 'set_type':
           final cell = draft.cellById(asString(op['cellId']) ?? '');
@@ -269,6 +328,26 @@ class NotebookManager {
             throw NotebookException('Неизвестный тип ячейки: $type');
           }
           cell.cellType = type;
+          break;
+        case 'set_tags':
+          final cell = draft.cellById(asString(op['cellId']) ?? '');
+          if (cell == null) throw NotebookException('Ячейка не найдена: ${op['cellId']}');
+          final rawTags = op['tags'];
+          final tags = <String>[];
+          if (rawTags is List) {
+            for (final value in rawTags) {
+              if (value is! String) continue;
+              final tag = value.trim();
+              if (tag.isEmpty || tag.length > 80) continue;
+              if (!tags.contains(tag)) tags.add(tag);
+              if (tags.length >= 30) break;
+            }
+          }
+          if (tags.isEmpty) {
+            cell.metadata.remove('tags');
+          } else {
+            cell.metadata['tags'] = tags;
+          }
           break;
         case 'insert':
           final cellType = asString(op['cellType']) ?? asString(op['type']) ?? 'code';
@@ -291,13 +370,15 @@ class NotebookManager {
               source: asString(op['source']) ?? '',
             ),
           );
+          versions[id] = 0;
           break;
         case 'delete':
           final cellId = asString(op['cellId']) ?? '';
           final index = draft.indexOfCell(cellId);
           if (index < 0) throw NotebookException('Ячейка не найдена: $cellId');
           draft.cells.removeAt(index);
-          session.runtime.remove(cellId);
+          versions.remove(cellId);
+          clearedRuntime.add(cellId);
           break;
         case 'move':
           final cellId = asString(op['cellId']) ?? '';
@@ -314,20 +395,26 @@ class NotebookManager {
           if (cell == null) throw NotebookException('Ячейка не найдена: ${op['cellId']}');
           cell.outputs = [];
           cell.executionCount = null;
-          final runtime = session.runtime.remove(cell.id);
-          if (runtime != null) {
-            _emit('notebook.cell.status', {
-              'path': session.path,
-              'cellId': cell.id,
-              'status': 'idle',
-            });
-          }
+          clearedRuntime.add(cell.id);
           break;
         default:
           throw NotebookException('Неизвестная операция: $kind');
       }
     }
     session.doc = draft;
+    session.cellVersions
+      ..clear()
+      ..addAll(versions);
+    for (final cellId in clearedRuntime) {
+      final hadRuntime = session.runtime.remove(cellId) != null;
+      if (hadRuntime) {
+        _emit('notebook.cell.status', {
+          'path': session.path,
+          'cellId': cellId,
+          'status': 'idle',
+        });
+      }
+    }
     session.revision++;
     await _save(session);
     _emit('notebook.updated', {

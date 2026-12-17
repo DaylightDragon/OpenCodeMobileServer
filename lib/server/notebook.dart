@@ -76,6 +76,18 @@ class NotebookCell {
     return base;
   }
 
+  List<String> get tags {
+    final raw = metadata['tags'];
+    if (raw is List) {
+      return raw
+          .whereType<String>()
+          .map((tag) => tag.trim())
+          .where((tag) => tag.isNotEmpty)
+          .toList();
+    }
+    return const [];
+  }
+
   NotebookCell clone() => NotebookCell.fromJson(
     jsonDecode(jsonEncode(toJson())) as Map<String, dynamic>,
     0,

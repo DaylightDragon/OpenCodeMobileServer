@@ -6,7 +6,7 @@ From project root `/run/media/ivan/Data/Projects/Tools/UniversalOpenCodeServer`:
 
 ```bash
 flutter analyze                                  # must be "No issues found!"
-flutter test                                     # 19 tests currently (all must pass)
+flutter test                                     # 21 tests currently (all must pass)
 flutter build apk --debug                        # incremental ~8-15 s (first build downloads NDK/SDK, ~13 min)
 flutter build apk --release                      # ~15-35 s incrementally; output ~54 MB
 ```
@@ -43,7 +43,9 @@ docs/test fake strings.
   - notebooks: create/edit/revision conflict, run cell/upTo/from/all, outputs persisted to .ipynb, read cell, micropip
     package manifest/env file, invalid package/path rejection, error output, timeout restart, kernel switch/dispose,
     interrupt, unavailable-kernel error;
-  - workspace bytes import (`writeWorkspaceBytes`): writes binary, emits `workspace.updated`, rejects traversal/hidden paths.
+  - workspace bytes import (`writeWorkspaceBytes`): writes binary, emits `workspace.updated`, rejects traversal/hidden paths;
+  - cell versions/same-cell conflict (including deleted cell), concurrent different-cell merges, tags persistence and
+    `notebook_read` summary tags/version.
 - Android intent handling (`IncomingFileHandler`) is compiled by `flutter build apk --debug`; manual device check:
   open/share a file with OpenCode Server, import into folder and replace an existing file.
 - `test/document_tools_test.dart`

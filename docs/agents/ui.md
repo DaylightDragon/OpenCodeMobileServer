@@ -65,6 +65,19 @@
 - State sync: screen loads `server.notebookSnapshot(path)` and listens to `server.bus.stream` (`notebook.*` events matching
   `path`), reloading snapshots with 25 ms coalescing; edits flush before run/mutations; dirty cells are not overwritten by
   incoming snapshots. Model tools edit the same manager, so changes appear live.
+- Cell tags: `tags` (lowercased) `hide-input`/`remove-input`/`hide-code` and metadata `jupyter.source_hidden`
+  collapse source to a one-line "Код скрыт — показать" bar; `hide-output`/`remove-output` and
+  `jupyter.outputs_hidden` hide outputs behind "Вывод скрыт — показать"; `remove-cell`/`hide-cell` collapse the
+  whole cell to a compact row with its tags. Reveal/collapse toggles are local UI state (`_revealInput/Output/Cell`).
+- Conflict handling: each `set_source` save carries `expectedVersion` from the snapshot's per-cell `sourceVersion`;
+  different cells merge atomically in `NotebookManager.mutate`, same-cell stale writes throw `NotebookConflictException`.
+  The screen then shows a modal ("Ваша версия" / "Версия на сервере", or deleted cell) and either keeps mine with the
+  current server version or restores the server text. While the dialog is open saves/editing are blocked; dirty cells
+  keep their old base version so background conflicts are re-detected on resume.
+- Lifecycle: `NotebookScreen` is a `WidgetsBindingObserver`; on `paused`/`inactive`/`hidden` it flushes dirty cells
+  without dialogs (conflict stays dirty), on `resumed` it reloads the snapshot and retries conflicts with the dialog.
+  `PopScope` flushes and resolves conflicts before leaving the screen. Model edits happen server-side regardless of
+  whether the screen is open; when the screen is closed/reopened the snapshot is authoritative.
 - Rich outputs (`lib/notebook_outputs.dart`, `flutter_svg`): `image/png`/`image/jpeg` via `Image.memory`,
   `image/svg+xml` via `SvgPicture.string` on a white card (HTML `<svg>` is extracted too), `text/markdown` via
   `MarkdownView`, HTML tables parsed with a small regex/entity decoder into a Flutter `Table` (horizontal scroll,

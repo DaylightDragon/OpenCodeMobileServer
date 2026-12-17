@@ -16,7 +16,9 @@
   32 MiB PDF stream cap, `tmp/doc_cache`.
 - Agents: build/plan/explain profiles with prompts, server-side permission checks, agent picker via `/api/agent`;
   deferred tool groups loaded with `tool_load` (core tools always present).
-- Notebooks: `.ipynb` editor in Files, cell CRUD/run upTo/from/all, streaming text outputs persisted to nbformat,
+- Notebooks: `.ipynb` editor in Files, cell CRUD/run upTo/from/all, Jupyter tag folding (hide-input/hide-output/
+  remove-cell), per-cell source versions with same-cell conflict chooser, background flush/resume reconciliation,
+  streaming text outputs persisted to nbformat,
   rich outputs (matplotlib figures PNG, SVG/HTML/Markdown/Image via IPython display protocol, PNG/JPEG, Markdown
   output, HTML tables via native parser),
   Pyodide kernel in a hidden sandboxed WebView (CDN 0.27.8), micropip package install with per-notebook env manifest

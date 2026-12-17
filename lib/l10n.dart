@@ -254,5 +254,25 @@ class L10n {
     'Не удалось открыть файл из другого приложения':
         'Could not open the file from the other app',
     'Файл сохранён: {path}': 'File saved: {path}',
+    // notebook conflicts and tags
+    'Конфликт изменений ячейки': 'Cell edit conflict',
+    'Ячейка была удалена на сервере, пока вы её редактировали. Выберите, что оставить.':
+        'This cell was deleted on the server while you were editing it. Choose what to keep.',
+    'Эту же ячейку изменили в другом месте (например, модель). Выберите, какую версию оставить.':
+        'This cell was changed elsewhere (for example, by the model). Choose which version to keep.',
+    'Ваша версия': 'Your version',
+    'Версия на сервере': 'Server version',
+    'Ячейка удалена': 'Cell deleted',
+    'Принять удаление': 'Accept deletion',
+    'Оставить серверную': 'Keep server version',
+    'Восстановить мою': 'Restore mine',
+    'Оставить мою': 'Keep mine',
+    '(пусто)': '(empty)',
+    'Скрытая ячейка': 'Hidden cell',
+    'Код скрыт — показать': 'Code hidden — show',
+    'Вывод скрыт — показать': 'Output hidden — show',
+    'Свернуть ячейку': 'Collapse cell',
+    'Скрыть код': 'Hide code',
+    'Скрыть вывод': 'Hide output',
   };
 }

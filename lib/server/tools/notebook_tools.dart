@@ -75,7 +75,7 @@ class _NotebookTool implements Tool {
           'function': {
             'name': 'notebook_edit',
             'description':
-                'Edit notebook cells atomically. operations array; supported ops: set_source {cellId, source}, set_type {cellId, cellType}, insert {index?, cellType?, source?, cellId?}, delete {cellId}, move {cellId, index}, clear_outputs {cellId}. Optional expectedRevision guards against concurrent edits (409-style conflict if changed).',
+                'Edit notebook cells atomically. operations array; supported ops: set_source {cellId, source, expectedVersion?}, set_type {cellId, cellType}, set_tags {cellId, tags[]}, insert {index?, cellType?, source?, cellId?}, delete {cellId}, move {cellId, index}, clear_outputs {cellId}. Pass the current sourceVersion from notebook_read as expectedVersion in set_source to detect concurrent edits; on mismatch the tool returns the current server source/version as an error. Optional expectedRevision guards the whole notebook revision. Jupyter tags such as hide-input, hide-output, remove-cell, remove-input, remove-output collapse cells in the app UI.',
             'parameters': {
               'type': 'object',
               'properties': {
@@ -238,6 +238,16 @@ class _NotebookTool implements Tool {
           );
       }
       return ToolResult('Unknown notebook tool $name', isError: true);
+    } on NotebookConflictException catch (error) {
+      final buf = StringBuffer(error.message);
+      if (error.cellDeleted) {
+        buf.write('\nЯчейка была удалена на сервере.');
+      } else if (error.currentSource != null) {
+        buf.write(
+          '\nТекущая серверная версия (sourceVersion ${error.currentVersion ?? 0}):\n${_clip(error.currentSource!, 4000)}',
+        );
+      }
+      return ToolResult(buf.toString(), isError: true);
     } on NotebookException catch (error) {
       return ToolResult(error.message, isError: true);
     } catch (error) {
@@ -290,7 +300,8 @@ String _summary(Map<String, dynamic> snapshot) {
     final cell = cells[i] as Map;
     final status = cell['status'] as String? ?? 'idle';
     final count = cell['executionCount'];
-    final head = '#$i ${cell['id']} [${cell['type']}]${cell['type'] == 'code' ? ' ${count == null ? '[ ]' : "[$count]"} $status' : ''}';
+    final tags = (cell['tags'] as List? ?? const []).join(',');
+    final head = '#$i ${cell['id']} v${cell['sourceVersion'] ?? 0} [${cell['type']}]${cell['type'] == 'code' ? ' ${count == null ? '[ ]' : "[$count]"} $status' : ''}${tags.isEmpty ? '' : ' tags=$tags'}';
     buf.writeln(head);
     buf.writeln('  ${_sourcePreview(cell['source'] as String? ?? '')}');
     final preview = _outputPreview(
@@ -317,7 +328,7 @@ Future<String> _read(
       if (cell['id'] != cellId) continue;
       final buf = StringBuffer()
         ..writeln(
-          '${snapshot['path']} · ${cell['id']} [${cell['type']}]${cell['type'] == 'code' ? ' execution=${cell['executionCount'] ?? 'null'} status=${cell['status']}' : ''}',
+          '${snapshot['path']} · ${cell['id']} v${cell['sourceVersion'] ?? 0} [${cell['type']}]${cell['type'] == 'code' ? ' execution=${cell['executionCount'] ?? 'null'} status=${cell['status']}' : ''}${(cell['tags'] as List? ?? const []).isEmpty ? '' : ' tags=${(cell['tags'] as List).join(',')}'}',
         )
         ..writeln('--- source ---')
         ..writeln(cell['source'] as String? ?? '');

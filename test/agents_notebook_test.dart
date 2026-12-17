@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:opencode_mobile_server/server/notebook_kernel.dart';
+import 'package:opencode_mobile_server/server/notebooks.dart';
 import 'package:opencode_mobile_server/server/open_code_server.dart';
 import 'package:opencode_mobile_server/server/settings.dart';
 
@@ -658,6 +659,123 @@ void main() {
         throwsA(isA<ArgumentError>()),
       );
       await sub.cancel();
+    } finally {
+      await server.dispose();
+      if (await temp.exists()) await temp.delete(recursive: true);
+    }
+  });
+
+  test('notebook cell versions, same-cell conflicts, tags and concurrent edits', () async {
+    final temp = await Directory.systemTemp.createTemp('ocms_conflict_');
+    final server = OpenCodeServer(
+      dataDir: temp.path,
+      llm: LlmConfig(
+        baseUrl: 'http://127.0.0.1:1/v1',
+        apiKey: 'test-key',
+        model: 'test-model',
+        providerId: 'testprov',
+      ),
+    );
+    await server.init();
+    try {
+      await server.tools.execute('notebook_create', {
+        'path': 'c.ipynb',
+        'cells': [
+          {'type': 'code', 'source': 'a = 1'},
+          {'type': 'code', 'source': 'b = 2'},
+        ],
+      });
+      var snapshot = await server.notebookSnapshot('c.ipynb');
+      final cells = (snapshot['cells'] as List).cast<Map>();
+      final idA = cells[0]['id'] as String;
+      final idB = cells[1]['id'] as String;
+      expect(cells[0]['sourceVersion'], 0);
+      expect(cells[0]['tags'], isEmpty);
+
+      // Concurrent edits to different cells merge (both persist).
+      await Future.wait([
+        server.notebookMutate('c.ipynb', [
+          {'op': 'set_source', 'cellId': idA, 'source': 'a = 10', 'expectedVersion': 0},
+        ]),
+        server.notebookMutate('c.ipynb', [
+          {'op': 'set_source', 'cellId': idB, 'source': 'b = 20', 'expectedVersion': 0},
+        ]),
+      ]);
+      snapshot = await server.notebookSnapshot('c.ipynb');
+      var now = (snapshot['cells'] as List).cast<Map>();
+      expect(now[0]['source'], 'a = 10');
+      expect(now[1]['source'], 'b = 20');
+      expect(now[0]['sourceVersion'], 1);
+      expect(now[1]['sourceVersion'], 1);
+
+      // Same cell with a stale version is rejected and returns server state.
+      Object? conflict;
+      try {
+        await server.notebookMutate('c.ipynb', [
+          {'op': 'set_source', 'cellId': idA, 'source': 'a = 99', 'expectedVersion': 0},
+        ]);
+      } catch (error) {
+        conflict = error;
+      }
+      expect(conflict, isA<NotebookConflictException>());
+      final typed = conflict as NotebookConflictException;
+      expect(typed.cellId, idA);
+      expect(typed.currentSource, 'a = 10');
+      expect(typed.currentVersion, 1);
+      expect(typed.cellDeleted, isFalse);
+      snapshot = await server.notebookSnapshot('c.ipynb');
+      expect(((snapshot['cells'] as List).cast<Map>())[0]['source'], 'a = 10');
+
+      // Model tool surfaces the conflict with current source, then succeeds.
+      var result = await server.tools.execute('notebook_edit', {
+        'path': 'c.ipynb',
+        'operations': [
+          {'op': 'set_source', 'cellId': idA, 'source': 'a = 77', 'expectedVersion': 0},
+        ],
+      });
+      expect(result.isError, isTrue);
+      expect(result.output, contains('a = 10'));
+      expect(result.output, contains('sourceVersion 1'));
+      result = await server.tools.execute('notebook_edit', {
+        'path': 'c.ipynb',
+        'operations': [
+          {'op': 'set_source', 'cellId': idA, 'source': 'a = 77', 'expectedVersion': 1},
+        ],
+      });
+      expect(result.isError, isFalse, reason: result.output);
+
+      // Tags are persisted in metadata and shown by notebook_read.
+      result = await server.tools.execute('notebook_edit', {
+        'path': 'c.ipynb',
+        'operations': [
+          {'op': 'set_tags', 'cellId': idA, 'tags': ['hide-input', 'hide-cell']},
+        ],
+      });
+      expect(result.isError, isFalse, reason: result.output);
+      snapshot = await server.notebookSnapshot('c.ipynb');
+      now = (snapshot['cells'] as List).cast<Map>();
+      expect(now[0]['tags'], ['hide-input', 'hide-cell']);
+      expect(now[0]['sourceVersion'], 2);
+      result = await server.tools.execute('notebook_read', {'path': 'c.ipynb'});
+      expect(result.output, contains('tags=hide-input,hide-cell'));
+      final raw = jsonDecode(await server.readWorkspaceText('c.ipynb')) as Map<String, dynamic>;
+      final rawCells = (raw['cells'] as List).cast<Map>();
+      expect((rawCells[0]['metadata'] as Map)['tags'], ['hide-input', 'hide-cell']);
+
+      // Deleting a cell turns a stale save into a deletion conflict.
+      await server.notebookMutate('c.ipynb', [
+        {'op': 'delete', 'cellId': idB},
+      ]);
+      Object? deletedConflict;
+      try {
+        await server.notebookMutate('c.ipynb', [
+          {'op': 'set_source', 'cellId': idB, 'source': 'b = 30', 'expectedVersion': 1},
+        ]);
+      } catch (error) {
+        deletedConflict = error;
+      }
+      expect(deletedConflict, isA<NotebookConflictException>());
+      expect((deletedConflict as NotebookConflictException).cellDeleted, isTrue);
     } finally {
       await server.dispose();
       if (await temp.exists()) await temp.delete(recursive: true);
