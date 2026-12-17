@@ -40,6 +40,215 @@ class PyodideKernelEngine(
     private val indexUrl = "https://cdn.jsdelivr.net/pyodide/v0.27.8/full/"
     private val pyodideScriptUrl = "https://cdn.jsdelivr.net/pyodide/v0.27.8/full/pyodide.js"
 
+    private val pythonHelper = """
+import base64, builtins, io, json, os
+
+os.environ["MPLBACKEND"] = "Agg"
+
+try:
+    import js as _oc_js
+except Exception:
+    _oc_js = None
+
+def _oc_emit_payload(payload):
+    text = json.dumps(payload)
+    if _oc_js is None:
+        return
+    try:
+        _oc_js._ocEmitOutput(text)
+    except Exception:
+        try:
+            _oc_js.window._ocEmitOutput(text)
+        except Exception:
+            pass
+
+def _oc_normalize(mime, value):
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return base64.b64encode(bytes(value)).decode('ascii')
+    if isinstance(value, (dict, list, tuple)):
+        try:
+            return json.dumps(value)
+        except Exception:
+            return str(value)
+    return str(value)
+
+def _oc_fig_png(fig):
+    buf = io.BytesIO()
+    try:
+        fig.savefig(buf, format='png', bbox_inches='tight')
+    except Exception:
+        return ''
+    return base64.b64encode(buf.getvalue()).decode('ascii')
+
+def _oc_mime_bundle(obj):
+    data = {}
+    metadata = {}
+    bundle_fn = getattr(obj, '_repr_mimebundle_', None)
+    if callable(bundle_fn):
+        try:
+            raw = bundle_fn()
+            if isinstance(raw, tuple) and len(raw) >= 1:
+                if isinstance(raw[0], dict):
+                    for k, v in raw[0].items():
+                        data[str(k)] = _oc_normalize(k, v)
+                if len(raw) > 1 and isinstance(raw[1], dict):
+                    metadata = raw[1]
+            elif isinstance(raw, dict):
+                for k, v in raw.items():
+                    data[str(k)] = _oc_normalize(k, v)
+        except Exception:
+            pass
+    if not data:
+        cls_name = type(obj).__name__
+        raw_data = getattr(obj, 'data', None)
+        if isinstance(raw_data, (str, bytes, bytearray)):
+            mime = {
+                'SVG': 'image/svg+xml',
+                'HTML': 'text/html',
+                'Markdown': 'text/markdown',
+                'Latex': 'text/latex',
+                'Math': 'text/latex',
+                'Pretty': 'text/plain',
+                'TextDisplayObject': 'text/plain',
+            }.get(cls_name)
+            if cls_name == 'Image':
+                if isinstance(raw_data, (bytes, bytearray)):
+                    header = bytes(raw_data[:16]).lstrip()
+                    if header.startswith(b'\x89PNG'):
+                        mime = 'image/png'
+                    elif header.startswith(b'\xff\xd8'):
+                        mime = 'image/jpeg'
+                    else:
+                        mime = 'image/png'
+                else:
+                    stripped = raw_data.lstrip()
+                    mime = 'image/svg+xml' if stripped.startswith('<svg') or stripped.startswith('<?xml') else 'image/png'
+            if mime:
+                data[mime] = _oc_normalize(mime, raw_data)
+    if not data:
+        for mime, attr in (
+            ('text/html', '_repr_html_'),
+            ('image/svg+xml', '_repr_svg_'),
+            ('image/png', '_repr_png_'),
+            ('image/jpeg', '_repr_jpeg_'),
+            ('text/markdown', '_repr_markdown_'),
+            ('text/latex', '_repr_latex_'),
+            ('application/json', '_repr_json_'),
+        ):
+            fn = getattr(obj, attr, None)
+            if callable(fn):
+                try:
+                    value = fn()
+                    if value is not None:
+                        data[mime] = _oc_normalize(mime, value)
+                except Exception:
+                    pass
+    if 'image/png' not in data and 'image/svg+xml' not in data:
+        try:
+            from matplotlib.figure import Figure
+            if isinstance(obj, Figure):
+                png = _oc_fig_png(obj)
+                if png:
+                    data['image/png'] = png
+        except Exception:
+            pass
+    if 'text/plain' not in data:
+        try:
+            data['text/plain'] = repr(obj)
+        except Exception:
+            try:
+                data['text/plain'] = str(obj)
+            except Exception:
+                data['text/plain'] = '<object>'
+    return data, metadata
+
+def _oc_close_figure(fig):
+    try:
+        import matplotlib.pyplot as plt
+        plt.close(fig)
+    except Exception:
+        pass
+    try:
+        from matplotlib._pylab_helpers import Gcf
+        for manager in list(Gcf.get_all_fig_managers()):
+            if manager.canvas.figure is fig:
+                manager.destroy()
+    except Exception:
+        pass
+
+def _oc_emit_display(obj, output_type='display_data'):
+    data, metadata = _oc_mime_bundle(obj)
+    _oc_emit_payload({
+        'output_type': output_type,
+        'data': data,
+        'metadata': metadata,
+    })
+
+def display(*objs, **kwargs):
+    for obj in objs:
+        if kwargs.get('raw'):
+            try:
+                print(str(obj))
+            except Exception:
+                pass
+            continue
+        _oc_emit_display(obj, 'display_data')
+        try:
+            from matplotlib.figure import Figure
+            if isinstance(obj, Figure):
+                _oc_close_figure(obj)
+        except Exception:
+            pass
+
+def _oc_patch():
+    builtins.display = display
+    try:
+        import IPython.core.display_functions as display_functions
+        display_functions.display = display
+    except Exception:
+        pass
+    try:
+        import IPython.display as ipython_display
+        ipython_display.display = display
+    except Exception:
+        pass
+
+def _oc_flush_figures():
+    try:
+        from matplotlib._pylab_helpers import Gcf
+        managers = list(Gcf.get_all_fig_managers())
+    except Exception:
+        return
+    for manager in managers:
+        try:
+            fig = manager.canvas.figure
+            png = _oc_fig_png(fig)
+            if png:
+                _oc_emit_payload({
+                    'output_type': 'display_data',
+                    'data': {'image/png': png, 'text/plain': repr(fig)},
+                    'metadata': {},
+                })
+        except Exception:
+            pass
+        try:
+            manager.destroy()
+        except Exception:
+            pass
+
+def _oc_finish(obj=None, has_obj=False):
+    _oc_patch()
+    if has_obj and obj is not None:
+        _oc_emit_display(obj, 'execute_result')
+        try:
+            from matplotlib.figure import Figure
+            if isinstance(obj, Figure):
+                _oc_close_figure(obj)
+        except Exception:
+            pass
+    _oc_flush_figures()
+"""
+
     private val html: String by lazy {
         """
 <!doctype html>
@@ -51,6 +260,7 @@ let pyodide = null;
 let chain = Promise.resolve();
 let currentId = null;
 let micropipLoaded = false;
+const PY_HELPER = ${JSONObject.quote(pythonHelper)};
 async function ensureMicropip() {
   if (micropipLoaded) return;
   await pyodide.loadPackage("micropip");
@@ -59,11 +269,18 @@ async function ensureMicropip() {
 function emit(ev) { window._pyodideEvents.push(ev); }
 function drainEvents() { const e = window._pyodideEvents; window._pyodideEvents = []; return e; }
 function b64EncodeUnicode(str) { return btoa(unescape(encodeURIComponent(str))); }
+globalThis._ocEmitOutput = function(payloadJson) {
+  try {
+    const payload = JSON.parse(payloadJson);
+    emit({ type: 'rich', id: currentId, output: payload });
+  } catch (e) {}
+};
 async function boot() {
   try {
     pyodide = await loadPyodide({ indexURL: "$indexUrl" });
     pyodide.setStdout({ batched: (line) => emit({ type: 'stream', id: currentId, name: 'stdout', text: line.endsWith('\n') ? line : line + '\n' }) });
     pyodide.setStderr({ batched: (line) => emit({ type: 'stream', id: currentId, name: 'stderr', text: line.endsWith('\n') ? line : line + '\n' }) });
+    pyodide.runPython(PY_HELPER);
     try {
       await ensureMicropip();
     } catch (e) {
@@ -82,14 +299,33 @@ function enqueue(cmd) {
       const id = cmd.id;
       currentId = id;
       try {
+        pyodide.runPython("_oc_patch()");
         const result = await pyodide.runPythonAsync(cmd.code);
         if (result !== undefined && result !== null) {
-          let text = '';
-          try { text = typeof result === 'string' ? result : result.toString(); } catch (_) {}
-          if (text && text !== 'undefined') emit({ type: 'result', id: id, text: text });
+          const t = typeof result;
+          if (t === 'string' || t === 'number' || t === 'boolean' || t === 'bigint') {
+            emit({ type: 'result', id: id, text: String(result) });
+            pyodide.runPython("_oc_finish(None, False)");
+          } else if (result && typeof result.destroy === 'function') {
+            pyodide.globals.set('_oc_last_obj', result);
+            try {
+              pyodide.runPython("_oc_finish(_oc_last_obj, True)");
+            } finally {
+              try { pyodide.globals.delete('_oc_last_obj'); } catch (_) {}
+              try { result.destroy(); } catch (_) {}
+            }
+          } else {
+            let text = '';
+            try { text = result.toString(); } catch (_) {}
+            if (text && text !== 'undefined' && text !== '[object Object]') emit({ type: 'result', id: id, text: text });
+            pyodide.runPython("_oc_finish(None, False)");
+          }
+        } else {
+          pyodide.runPython("_oc_finish(None, False)");
         }
         emit({ type: 'done', id: id, ok: true });
       } catch (e) {
+        try { pyodide.runPython("_oc_finish(None, False)"); } catch (_) {}
         emit({ type: 'error', id: id, text: String(e && (e.message || e) || e) });
         emit({ type: 'done', id: id, ok: false });
       } finally {

@@ -48,6 +48,21 @@ class FakeKernel implements NotebookKernel {
       if (code.contains('raise')) {
         _emit({'type': 'error', 'id': id, 'text': 'Traceback: boom'});
         _emit({'type': 'done', 'id': id, 'ok': false});
+      } else if (code.contains('rich_output')) {
+        _emit({
+          'type': 'rich',
+          'id': id,
+          'output': {
+            'output_type': 'display_data',
+            'data': {
+              'image/svg+xml': '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+              'text/html': '<table><tr><th>A</th></tr><tr><td>1</td></tr></table>',
+              'text/plain': '<rich>',
+            },
+            'metadata': <String, dynamic>{},
+          },
+        });
+        _emit({'type': 'done', 'id': id, 'ok': true});
       } else {
         _emit({'type': 'result', 'id': id, 'text': '42'});
         _emit({'type': 'done', 'id': id, 'ok': true});
@@ -484,6 +499,32 @@ void main() {
       expect(manifestJson['backend'], 'pyodide');
       expect(manifestJson['python'], '3.12.0');
       expect(manifestJson['packages'], ['numpy', 'pandas>=2']);
+
+      // Rich outputs (display_data with SVG/HTML/text) persist in nbformat.
+      await server.tools.execute('notebook_edit', {
+        'path': 'Учёба/лаб1.ipynb',
+        'operations': [
+          {'op': 'set_source', 'cellId': idA, 'source': 'rich_output'},
+        ],
+      });
+      result = await server.tools.execute('notebook_run', {
+        'path': 'Учёба/лаб1.ipynb',
+        'cellId': idA,
+        'mode': 'cell',
+      });
+      expect(result.isError, isFalse, reason: result.output);
+      final richFile = jsonDecode(await server.readWorkspaceText('Учёба/лаб1.ipynb'))
+          as Map<String, dynamic>;
+      final richCell = (richFile['cells'] as List).cast<Map>().firstWhere(
+            (c) => c['id'] == idA,
+          );
+      final richOutput = (richCell['outputs'] as List).cast<Map>().firstWhere(
+            (o) => o['output_type'] == 'display_data',
+          );
+      final richData = richOutput['data'] as Map;
+      expect(richData['image/svg+xml'], contains('<svg'));
+      expect(richData['text/html'], contains('<table>'));
+      expect(richData['text/plain'], '<rich>');
 
       // Invalid package names and escaping paths are rejected.
       result = await server.tools.execute('notebook_install', {

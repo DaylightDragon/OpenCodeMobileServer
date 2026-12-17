@@ -221,6 +221,18 @@ String notebookOutputText(Map<String, dynamic> output) {
   final text = data['text/plain'];
   if (text is List) return text.join();
   if (text != null) return text.toString();
+  for (final key in const [
+    'text/markdown',
+    'text/html',
+    'image/svg+xml',
+  ]) {
+    final value = data[key];
+    if (value is String && value.isNotEmpty) {
+      return key == 'image/svg+xml' ? '[image/svg+xml output]' : value;
+    }
+  }
+  if (data['image/png'] != null) return '[image/png output]';
+  if (data['image/jpeg'] != null) return '[image/jpeg output]';
   return '';
 }
 

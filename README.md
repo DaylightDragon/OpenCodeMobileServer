@@ -31,8 +31,10 @@ Everything stays on the phone: chats, files, limits tracking and optional Jupyte
     pure-Python wheels from PyPI and packages built for Pyodide (numpy, pandas, matplotlib, sympy,
     rdflib, …); packages needing native C/Rust builds not available for Pyodide cannot be installed.
     Each notebook remembers its environment and restores packages on the next kernel start;
-  - outputs (stdout/stderr, results, tracebacks) are saved back into the `.ipynb`, so the notebook
-    also opens in Jupyter, Colab or VS Code on a computer.
+  - rich outputs: matplotlib figures (PNG), IPython SVG/HTML/Markdown/Image objects, PNG/JPEG images,
+    Markdown cells/outputs and HTML tables (e.g. pandas DataFrames); stdout/stderr, results and
+    tracebacks are saved back into the `.ipynb`, so the notebook also opens in Jupyter, Colab or
+    VS Code on a computer (old outputs produced before this update need the cell to be re-run);
   - First start of the Python kernel downloads Pyodide from the internet (CDN); it needs a network
     connection. There is no OS-level access to app files from notebook code, but user code can use
     the network.
@@ -65,9 +67,9 @@ Everything stays on the phone: chats, files, limits tracking and optional Jupyte
 - **Security caveats:** the release APK in this repository is signed with the debug key for personal
   sideloading; API/sync/server secrets are AES-256-GCM encrypted in `settings.json`. Tool permission
   prompts (`ask`) are not implemented yet — `plan` and `explain` simply deny edits.
-- **Known gaps:** notebook rich outputs (plots/images) are not rendered yet — text output, results and
-  tracebacks are stored and shown; Python kernel state is not restored after the app process restarts
-  (saved outputs remain in the file). See
+- **Known gaps:** LaTeX HTML/MathJax outputs are shown as raw text, arbitrary non-table HTML is
+  reduced to text, and only one notebook kernel runs at a time; Python kernel state is not restored
+  after the app process restarts (saved outputs remain in the file). See
   [`docs/agents/roadmap-and-gotchas.md`](docs/agents/roadmap-and-gotchas.md).
 
 ## Development

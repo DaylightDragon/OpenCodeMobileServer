@@ -108,6 +108,19 @@ workspace keys; service accounts not covered by Go Teams).
   `notebook_run(path, cellId?, mode cell|upTo|from|all, timeoutSeconds 1..120)`, `notebook_interrupt`/`notebook_restart`,
   `notebook_install(path, packages, timeoutSeconds)` (micropip; `pyodide.loadPackage("micropip")` runs at kernel boot and is retried before install). Results are clipped to 24k chars; Python runs in Pyodide. Installable: pure-Python wheels from PyPI and Pyodide-built packages (numpy/pandas/matplotlib/sympy/rdflib…); no native/source builds.
 
+### Rich outputs (Pyodide helper)
+
+- `PyodideKernelEngine.kt` injects a Python helper (`PY_HELPER`) at boot: sets `MPLBACKEND=Agg`, overrides
+  `builtins.display` and patches `IPython.core.display_functions.display`/`IPython.display.display` (before every
+  cell `_oc_patch()` is called), emits `rich` events via `globalThis._ocEmitOutput(json)` with
+  `{output_type, data, metadata}`. `_oc_mime_bundle` honors `_repr_mimebundle_`, `_repr_html_`, `_repr_svg_`,
+  `_repr_png_`, `_repr_jpeg_`, `_repr_markdown_`, `_repr_latex_`, IPython display objects with `.data`
+  (`SVG`→image/svg+xml, `HTML`, `Markdown`, `Image`, …), and matplotlib `Figure` via `savefig(PNG, bbox_inches=tight)`.
+- Last expression result: primitives → `result`; PyProxy → `_oc_finish(proxy, True)` (execute_result rich output); then
+  open matplotlib figures are flushed as display_data images and closed. `NotebookManager` handles `rich` events by
+  appending nbformat `display_data`/`execute_result` outputs with `data`/`metadata` (and `execution_count`).
+- `notebookOutputText` falls back to Markdown/HTML/SVG text or `[image/...]` markers so model summaries remain compact.
+
 ## Tools (`lib/server/tools/`, `WorkspaceTools` facade in `tools.dart`)
 
 All paths resolved through `ScopedFileSystem` (`lib/server/file_scope.dart`) against workspace (primary) + tmp uploads;

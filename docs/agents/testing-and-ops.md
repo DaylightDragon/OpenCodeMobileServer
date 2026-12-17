@@ -100,7 +100,7 @@ dart --packages=.dart_tool/package_config.json tool/limits_sync_smoke.dart
   via Android Studio JBR works; Gradle 9.3.1 wrapper; NDK 28.2 installed during first build, CMake 3.22.1, platform 35
   installed automatically by Flutter NDK/template; platforms 36/37 present).
 - Dependencies: `shelf`, `http`, `path_provider`, `qr_flutter`, `url_launcher`, `archive`, `xml`, `pdf_document`,
-  `pdf_graphics`, `flutter_localizations` (SDK) (+ transitive; `shared_preferences`, `crypto`, `path` were removed as unused). `pdf_cos` is overridden
+  `pdf_graphics`, `flutter_localizations` (SDK), `flutter_svg` ^2.6.0 (MIT; `xml` overridden to already-used 7.1.0 because vector_graphics_compiler caps it at <=7.0.1; verified by build/test) (+ transitive; `shared_preferences`, `crypto`, `path` were removed as unused). `pdf_cos` is overridden
   to the local `third_party/pdf_cos` patch (32 MiB stream cap). Dev: `flutter_test`, `flutter_lints`, `cupertino_icons`.
   Kotlin Android plugin is 2.4.21 (fixes CVE-2026-53914); Gradle wrapper has a pinned `distributionSha256Sum`.
 - Build jank: first build downloaded NDK 28.2 (~2.2 GB), took ~13 min and got interrupted once during move; subsequent

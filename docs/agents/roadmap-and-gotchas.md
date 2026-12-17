@@ -17,6 +17,8 @@
 - Agents: build/plan/explain profiles with prompts, server-side permission checks, agent picker via `/api/agent`;
   deferred tool groups loaded with `tool_load` (core tools always present).
 - Notebooks: `.ipynb` editor in Files, cell CRUD/run upTo/from/all, streaming text outputs persisted to nbformat,
+  rich outputs (matplotlib figures PNG, SVG/HTML/Markdown/Image via IPython display protocol, PNG/JPEG, Markdown
+  output, HTML tables via native parser),
   Pyodide kernel in a hidden sandboxed WebView (CDN 0.27.8), micropip package install with per-notebook env manifest
   (`notebook_envs/`), fake-kernel tests; UI localized en/ru, README split EN/RU.
 - Attachments: inline images vision, inline text decode, per-session upload isolation
@@ -32,7 +34,7 @@
 - **Tool permission confirmations** using OpenCode V2 permission requests (currently `/api/permission/request|form` return
   empty and replies are 204; model executes allowed tools without approval). Agent rules support deny/allow only; `ask`
   is treated as not denied. Planned policy per tool/path.
-- **Notebooks**: micropip installs pure-Python PyPI wheels and Pyodide-built packages only (no native C/Rust builds or sdists; no arbitrary PyPI native packages); rich outputs (images/plots/HTML) are stored in nbformat but UI shows only text; no workspace file bridge
+- **Notebooks**: micropip installs pure-Python PyPI wheels and Pyodide-built packages only (no native C/Rust builds or sdists; no arbitrary PyPI native packages); LaTeX/HTML MathJax is shown as raw text, arbitrary non-table HTML is stripped to text, very large base64 images are not downsized; no workspace file bridge
   into the virtual FS (code can create files only in MEMFS); Pyodide assets are fetched from CDN at first kernel start
   (needs network, ~seconds); interrupt/restart disposes the WebView and loses Python state; one active kernel at a time;
   kernel state is not resumed after app restart; Python code can use the network (no OS filesystem/app-data access).

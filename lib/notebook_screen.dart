@@ -3,15 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'markdown_view.dart';
+import 'notebook_outputs.dart';
 import 'palette.dart';
-import 'server/notebook.dart';
 import 'server/open_code_server.dart';
 import 'l10n.dart';
 
 const _bg = Palette.bg;
 const _panel = Palette.panel;
 const _border = Palette.border;
-const _ink = Palette.ink;
 const _muted = Palette.muted;
 const _accent = Palette.accent;
 const _danger = Palette.danger;
@@ -527,43 +526,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
   }
 
   Widget _buildOutput(Map<String, dynamic> output) {
-    final kind = notebookOutputKind(output);
-    final text = notebookOutputText(output).trimRight();
-    if (text.isEmpty) return const SizedBox.shrink();
-    final color = switch (kind) {
-      'error' => _danger,
-      'stderr' => Palette.warnInk,
-      'result' => _ink,
-      _ => _codeText,
-    };
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-      decoration: BoxDecoration(
-        color: kind == 'error' ? const Color(0xFF1E1414) : _codeBg,
-        borderRadius: BorderRadius.circular(3),
-        border: Border(
-          left: BorderSide(
-            width: 2,
-            color: kind == 'error'
-                ? _danger
-                : kind == 'result'
-                ? _accent
-                : _border,
-          ),
-        ),
-      ),
-      child: SelectableText(
-        text,
-        style: TextStyle(
-          fontFamily: 'monospace',
-          fontSize: 12,
-          height: 1.35,
-          color: color,
-        ),
-      ),
-    );
+    return buildNotebookOutput(context, output);
   }
 
   Future<void> _cellAction(String action, String id, int index) async {

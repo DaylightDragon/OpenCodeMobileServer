@@ -45,8 +45,12 @@ dependencies:
   xml: ^7.1.0
   pdf_document: ^16.5.2
   pdf_graphics: ^16.5.2
+  flutter_svg: ^2.6.0
 
 dependency_overrides:
+  # flutter_svg's vector_graphics_compiler caps xml <=7.0.1; we stay on 7.1.0
+  # (same API surface) for the document tools.
+  xml: 7.1.0
   # Local patch: cap decompressed PDF stream size (see third_party/pdf_cos/PATCHES.md).
   pdf_cos:
     path: third_party/pdf_cos

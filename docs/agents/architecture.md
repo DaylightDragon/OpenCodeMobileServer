@@ -9,6 +9,7 @@ lib/
   l10n.dart                 English/Russian string table (system locale, `{placeholder}` templates)
   notes_screen.dart         Full-screen file tree + Markdown viewer/editor (named NotesScreen for historical reasons)
   notebook_screen.dart      Jupyter .ipynb editor: cells, outputs, run/stop, SSE state sync
+  notebook_outputs.dart     Rich output widgets (PNG/JPEG/SVG, Markdown, HTML tables, text)
   markdown_view.dart        Lightweight Markdown renderer (headings, lists, checkboxes, code, tables, quotes)
   limits_controller.dart    Bridge: collects token records from sessions, owns LimitsTracker + 5-min timer
   limits_page.dart          “Лимиты Go” UI: today %, windows, history, sync devices, settings
@@ -52,7 +53,7 @@ third_party/
 android/app/src/main/
   AndroidManifest.xml       permissions, label “OpenCode Server”, adaptive icon, allowBackup=false, usesCleartextTraffic=true
   kotlin/.../MainActivity.kt         method channels: keepalive, secure encrypt/decrypt, pyodide kernel
-  kotlin/.../PyodideKernelEngine.kt  hidden sandboxed WebView running Pyodide (0.27.8 CDN), polls events
+  kotlin/.../PyodideKernelEngine.kt  hidden sandboxed WebView running Pyodide (0.27.8 CDN), Python rich-output helper, polls events
   kotlin/.../ServerKeepAliveService.kt  foreground service (dataSync/specialUse) with notification
   kotlin/.../SecretVault.kt         AES-256-GCM AndroidKeyStore encryption for settings secrets
   res/mipmap-*/ic_launcher*.png, mipmap-anydpi-v26/*.xml, drawable/ic_launcher_foreground.xml,

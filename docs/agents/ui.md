@@ -65,6 +65,12 @@
 - State sync: screen loads `server.notebookSnapshot(path)` and listens to `server.bus.stream` (`notebook.*` events matching
   `path`), reloading snapshots with 25 ms coalescing; edits flush before run/mutations; dirty cells are not overwritten by
   incoming snapshots. Model tools edit the same manager, so changes appear live.
+- Rich outputs (`lib/notebook_outputs.dart`, `flutter_svg`): `image/png`/`image/jpeg` via `Image.memory`,
+  `image/svg+xml` via `SvgPicture.string` on a white card (HTML `<svg>` is extracted too), `text/markdown` via
+  `MarkdownView`, HTML tables parsed with a small regex/entity decoder into a Flutter `Table` (horizontal scroll,
+  header row bold; pandas DataFrame output works), `application/json`/`text/latex` as monospace text, other HTML
+  stripped to text. Precedence: images → SVG → Markdown → HTML table/SVG → plain text. Markdown cells still use
+  `MarkdownView` (headings, lists, pipe tables, code).
 - Header shows kernel state/Python version/package count, run-all and restart-kernel buttons; footer adds cells and shows
   kernel errors. File viewer no longer opens `.ipynb` as raw text.
 

@@ -584,6 +584,28 @@ class NotebookManager {
           op?.log.write(text);
         }
         break;
+      case 'rich':
+        final cellId = op?.cellId;
+        if (cellId == null) break;
+        final runtime = session.runtime[cellId];
+        if (runtime == null) break;
+        final rawOutput = asMap(event['output']);
+        final outputType = asString(rawOutput['output_type']) ?? 'display_data';
+        final output = <String, dynamic>{
+          'output_type': outputType,
+          'data': Map<String, dynamic>.from(asMap(rawOutput['data'])),
+          'metadata': Map<String, dynamic>.from(asMap(rawOutput['metadata'])),
+        };
+        if (outputType == 'execute_result') {
+          output['execution_count'] = runtime.executionCount;
+        }
+        runtime.outputs.add(output);
+        _emit('notebook.cell.output', {
+          'path': session.path,
+          'cellId': cellId,
+          'output': output,
+        });
+        break;
       case 'done':
         if (id != null) session.pending.remove(id);
         if (op != null && !op.completer.isCompleted) {

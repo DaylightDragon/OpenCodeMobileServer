@@ -47,6 +47,9 @@
 - Events are pulled by polling `drainEvents()` from Kotlin and forwarded over the method channel; page JS has no native
   bridge methods. The Pyodide loader/script and pip wheels come from the internet (CDN/PyPI) over HTTPS; notebook code
   can also make network requests from the WebView. Treat notebook code as untrusted-network-capable, not as offline.
+- Rich notebook outputs are rendered in Flutter, not executed as HTML/JS: SVG via `flutter_svg` (vector_graphics, no
+  script execution), HTML tables parsed into a native Flutter `Table`, other HTML stripped to text, Markdown via the
+  existing renderer. PNG/JPEG base64 is decoded into memory images.
 - Native CPython in the app process is intentionally not used: same UID would expose app files; do not add it without
   an OS-level isolation design. Kernel timeout/restart destroys the WebView.
 
