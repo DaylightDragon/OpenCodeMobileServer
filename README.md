@@ -27,9 +27,10 @@ Everything stays on the phone: chats, files, limits tracking and optional Jupyte
     whole notebook;
   - Python runs locally in **Pyodide** (CPython in WebAssembly) with a virtual filesystem that is
     isolated from app files and the phone storage; no Termux or root needed;
-  - install Python packages from inside a conversation (`notebook_install`, pure Python / Pyodide
-    wheels via micropip); each notebook remembers its environment and restores packages on the next
-    kernel start;
+  - install Python packages from inside a conversation (`notebook_install`) — micropip works with
+    pure-Python wheels from PyPI and packages built for Pyodide (numpy, pandas, matplotlib, sympy,
+    rdflib, …); packages needing native C/Rust builds not available for Pyodide cannot be installed.
+    Each notebook remembers its environment and restores packages on the next kernel start;
   - outputs (stdout/stderr, results, tracebacks) are saved back into the `.ipynb`, so the notebook
     also opens in Jupyter, Colab or VS Code on a computer.
   - First start of the Python kernel downloads Pyodide from the internet (CDN); it needs a network

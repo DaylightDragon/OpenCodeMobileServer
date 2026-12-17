@@ -142,7 +142,7 @@ class _NotebookTool implements Tool {
           'function': {
             'name': 'notebook_install',
             'description':
-                'Install Python packages into the notebook environment (micropip in Pyodide, pure Python / Pyodide wasm packages; needs network). The package list is saved in the notebook metadata and restored on later kernel starts.',
+                'Install Python packages into the notebook environment with micropip (Pyodide). Works for pure-Python wheels from PyPI and packages built for Pyodide (e.g. numpy, pandas, matplotlib, sympy, rdflib); packages with native C/Rust extensions not built for Pyodide or source-only distributions cannot be installed. Use real PyPI package names, not class names. Needs network. The package list is saved in notebook metadata and restored on later kernel starts.',
             'parameters': {
               'type': 'object',
               'properties': {

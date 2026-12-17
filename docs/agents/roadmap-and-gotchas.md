@@ -32,7 +32,7 @@
 - **Tool permission confirmations** using OpenCode V2 permission requests (currently `/api/permission/request|form` return
   empty and replies are 204; model executes allowed tools without approval). Agent rules support deny/allow only; `ask`
   is treated as not denied. Planned policy per tool/path.
-- **Notebooks**: rich outputs (images/plots/HTML) are stored in nbformat but UI shows only text; no workspace file bridge
+- **Notebooks**: micropip installs pure-Python PyPI wheels and Pyodide-built packages only (no native C/Rust builds or sdists; no arbitrary PyPI native packages); rich outputs (images/plots/HTML) are stored in nbformat but UI shows only text; no workspace file bridge
   into the virtual FS (code can create files only in MEMFS); Pyodide assets are fetched from CDN at first kernel start
   (needs network, ~seconds); interrupt/restart disposes the WebView and loses Python state; one active kernel at a time;
   kernel state is not resumed after app restart; Python code can use the network (no OS filesystem/app-data access).

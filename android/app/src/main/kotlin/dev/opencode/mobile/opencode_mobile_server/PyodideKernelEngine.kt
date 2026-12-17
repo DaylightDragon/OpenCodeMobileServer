@@ -50,6 +50,12 @@ window._pyodideEvents = [];
 let pyodide = null;
 let chain = Promise.resolve();
 let currentId = null;
+let micropipLoaded = false;
+async function ensureMicropip() {
+  if (micropipLoaded) return;
+  await pyodide.loadPackage("micropip");
+  micropipLoaded = true;
+}
 function emit(ev) { window._pyodideEvents.push(ev); }
 function drainEvents() { const e = window._pyodideEvents; window._pyodideEvents = []; return e; }
 function b64EncodeUnicode(str) { return btoa(unescape(encodeURIComponent(str))); }
@@ -58,6 +64,12 @@ async function boot() {
     pyodide = await loadPyodide({ indexURL: "$indexUrl" });
     pyodide.setStdout({ batched: (line) => emit({ type: 'stream', id: currentId, name: 'stdout', text: line.endsWith('\n') ? line : line + '\n' }) });
     pyodide.setStderr({ batched: (line) => emit({ type: 'stream', id: currentId, name: 'stderr', text: line.endsWith('\n') ? line : line + '\n' }) });
+    try {
+      await ensureMicropip();
+    } catch (e) {
+      // Keep the kernel usable even if micropip could not be preloaded;
+      // notebook_install retries ensureMicropip and reports the error.
+    }
     const version = pyodide.runPython("import sys; sys.version.split()[0]");
     emit({ type: 'ready', python: String(version) });
   } catch (e) {
@@ -89,6 +101,7 @@ function enqueue(cmd) {
       const id = cmd.id;
       currentId = id;
       try {
+        await ensureMicropip();
         const payload = b64EncodeUnicode(JSON.stringify(cmd.packages || []));
         await pyodide.runPythonAsync(
           "import micropip, json, base64\n" +
