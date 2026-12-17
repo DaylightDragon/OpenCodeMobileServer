@@ -27,5 +27,10 @@ Key rules (details in the docs):
    Keep prompt idempotency and single-run guard intact.
 5. Keep `lib/limits_meter/` structured like upstream `OpenCodeLimitsMeter` and update `UPSTREAM.md` when porting updates.
 6. Run `flutter analyze` and `flutter test` before committing; update `docs/agents/` and `README.md` with behavior changes.
+   User-facing README is English (`README.md`); keep the Russian version in `README.ru.md` with a link
+   between them. UI strings live in `lib/l10n.dart` (English + Russian, follows the system locale).
 7. Do not touch the `Max1` emulator/AVD unless the user explicitly asks. Avoid opening emulator/native windows when asked
    to work headlessly.
+8. Python notebook code runs only in the Pyodide/WebView sandbox (`PyodideKernelEngine`): keep the WebView
+   without JavaScript interfaces, file/content URL access and navigation; do not add a native CPython/shell runtime.
+   Agents `plan`/`explain` are read-only via server-side permission checks, not just prompt text.

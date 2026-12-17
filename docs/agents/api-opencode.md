@@ -20,8 +20,8 @@ Wire contract was derived from `anomalyco/opencode-mobile` Android client (`serv
 
 - `GET /api/project` → array `[{id:"prj_mobile", canonical:workspaceDir, directory:workspaceDir, name:"Mobile Workspace"}]`.
 - `GET /api/location` → `{directory:workspaceDir, project:{id,directory,canonical}}`.
-- `GET /api/agent` → located `{location:{directory}, data:[{id:"build", name:"build", description:"Primary coding agent",
-  mode:"primary", hidden:false, request:{}, permissions:[]}]}`.
+- `GET /api/agent` → located `{location:{directory}, data:[AgentInfo...]}` with `build`, `plan`, `explain` primary agents;
+  each has `id/name/description/mode/hidden/request/permissions` (permission rules `{action,resource,effect}`).
 - `GET /api/model` → `{location, data:[ModelInfo...]}`. If configured base URL host ends with `opencode.ai`,
   returns all Chat Completions models from the public Go/Console catalog (cached 10 min, in-flight deduped; see
   `llm-and-tools.md`); otherwise returns a single synthesized model for the configured provider. Configured model
@@ -70,7 +70,8 @@ Wire contract was derived from `anomalyco/opencode-mobile` Android client (`serv
   `{sessionID:newId, parentID:sourceId}`, returns `{data: Session.Info}`.
 - `POST /api/session/{id}/move` body `{directory}` → updates/clamps directory, emits `session.moved` with location.
 - `POST /api/session/{id}/view` body `{idle:ms}` → updates viewed watermark, emits `session.viewed` with idle.
-- `POST /api/session/{id}/agent` body `{agent}` → sets agent, emits `session.agent.selected`.
+- `POST /api/session/{id}/agent` body `{agent}` → sets agent, emits `session.agent.selected`; `_execute` applies the
+  profile prompt/permissions/tool filtering (unknown ids fall back to `build`).
 - `POST /api/session/{id}/model` body `{model:{id, providerID, variant?}}` → sets session model/ref (provider & variant),
   emits `session.model.selected`. `_execute` uses this pinned model/variant if provider matches configured provider.
 - `POST /api/session/{id}/compact`, `/background` → 204 no-op.
@@ -162,7 +163,10 @@ SSE `/api/event` (GET, auth; query `types` optional comma list filter):
   `session.inbox.cancelled`, `session.execution.started`, `session.execution.succeeded`, `session.execution.failed`,
   `session.execution.interrupted`, `session.step.started`, `session.step.streamed`, `session.step.ended`,
   `session.text.started/delta/ended`, `session.reasoning.started/delta/ended`,
-  `session.tool.input.started/ended`, `session.tool.called/success/failed`, `provider.updated`, `model.updated`.
+  `session.tool.input.started/ended`, `session.tool.called/success/failed`, `provider.updated`, `model.updated`,
+  `notebook.cell.started/stream/output/status/finished`, `notebook.kernel`, `notebook.updated`.
+- Notebooks have no dedicated HTTP routes: the Flutter app calls `NotebookManager` via `OpenCodeServer`, the model uses
+  the `notebook` tool group (after `tool_load`).
 - Not implemented: `permission.asked`, push events, shell/job events, forms, retries.
 
 ### Idempotency / cost notes

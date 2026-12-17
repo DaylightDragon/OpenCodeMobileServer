@@ -56,6 +56,25 @@
   (no nested lists/media/nested formatting beyond basics).
 - Old files/notes from earlier app versions (seeded `README.md`, `notes/todo.txt`) remain until user deletes them in this UI.
 
+## Notebook screen (`lib/notebook_screen.dart`)
+
+- Opened from **Файлы** for `.ipynb` files (new `.ipynb` files are created as empty nbformat 4 JSON).
+- Cell cards: execution count/status, type, run button, menu (run cell/all above/from here, clear outputs, edit/preview
+  Markdown, insert code/text below, move up/down, delete). Code/Markdown editing uses monospace `TextField` with 700 ms
+  autosave; Markdown preview reuses `MarkdownView`. Outputs render stdout/stderr/result/error with monospace `SelectableText`.
+- State sync: screen loads `server.notebookSnapshot(path)` and listens to `server.bus.stream` (`notebook.*` events matching
+  `path`), reloading snapshots with 25 ms coalescing; edits flush before run/mutations; dirty cells are not overwritten by
+  incoming snapshots. Model tools edit the same manager, so changes appear live.
+- Header shows kernel state/Python version/package count, run-all and restart-kernel buttons; footer adds cells and shows
+  kernel errors. File viewer no longer opens `.ipynb` as raw text.
+
+## Localization & README
+
+- `lib/l10n.dart`: two languages (ru source, en map) selected from the system locale; `MaterialApp` uses
+  `flutter_localizations` and `supportedLocales: en, ru`. All main/Files/limits/notebook UI strings go through `L10n.t`.
+- User-facing README: `README.md` (English, user-first) with a link to `README.ru.md` (Russian). Detailed developer docs
+  remain in `docs/agents/`.
+
 ## Launcher icon & assets
 
 - `assets/icon_concepts/`: A `>_` + LED, B `[●]` brackets/port (chosen as main; C terminal removed). `preview.png` shows A/B.

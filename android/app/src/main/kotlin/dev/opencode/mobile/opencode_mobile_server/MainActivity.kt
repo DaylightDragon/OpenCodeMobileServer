@@ -7,8 +7,33 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var pyodideEngine: PyodideKernelEngine? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val pyodideChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "opencode_mobile_server/pyodide",
+        )
+        pyodideEngine = PyodideKernelEngine(this, pyodideChannel)
+        pyodideChannel.setMethodCallHandler { call, result ->
+            val engine = pyodideEngine
+            if (engine == null) {
+                result.error("disposed", "Kernel engine is not available", null)
+                return@setMethodCallHandler
+            }
+            when (call.method) {
+                "start" -> engine.start(result)
+                "execute" -> engine.execute(call, result)
+                "install" -> engine.install(call, result)
+                "reset" -> engine.reset(result)
+                "dispose" -> {
+                    engine.dispose()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "opencode_mobile_server/keepalive")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -48,5 +73,11 @@ class MainActivity : FlutterActivity() {
                     result.error("secure_error", error.javaClass.simpleName, null)
                 }
             }
+    }
+
+    override fun onDestroy() {
+        pyodideEngine?.dispose()
+        pyodideEngine = null
+        super.onDestroy()
     }
 }

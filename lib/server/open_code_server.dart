@@ -6,12 +6,16 @@ import 'package:http/http.dart' as http;
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 
+import 'agents.dart';
 import 'events.dart';
 import 'file_store.dart';
 import 'llm.dart';
+import 'notebook_kernel.dart';
+import 'notebooks.dart';
 import 'settings.dart';
 import 'store.dart';
 import 'tools.dart';
+import 'tools/notebook_tools.dart';
 import 'util.dart';
 
 class PairingCode {
@@ -132,6 +136,7 @@ class OpenCodeServer {
     LlmConfig? llm,
     this.onLog,
     this._httpClient,
+    this.kernelFactory,
   }) : workspaceDir = workspaceDir ?? '$dataDir/workspace',
        tmpDir = tmpDir ?? '$dataDir/tmp' {
     settings = ServerSettings(dataDir, llm: llm);
@@ -145,12 +150,14 @@ class OpenCodeServer {
   final String tmpDir;
   final void Function(String line)? onLog;
   final http.Client? _httpClient;
+  final NotebookKernelFactory? kernelFactory;
 
   late final ServerSettings settings;
   late final SessionStore store;
   late final EventBus bus;
   late final OpenAiCompatibleClient llmClient;
   late WorkspaceTools tools;
+  late NotebookManager notebooks;
 
   HttpServer? _http;
   int port = 0;
@@ -183,6 +190,14 @@ class OpenCodeServer {
       tmpDir: tmpDir,
       httpClient: _httpClient,
     );
+    notebooks = NotebookManager(
+      tools: tools,
+      bus: bus,
+      dataDir: dataDir,
+      kernelFactory: kernelFactory,
+      onLog: _log,
+    );
+    tools.registerTools(notebookTools(notebooks));
     await tools.cleanupDocumentCache();
     await _cleanupStaleStagingUploads();
     await _cleanupOrphanSessionUploads();
@@ -229,6 +244,7 @@ class OpenCodeServer {
 
   Future<void> dispose() async {
     await stop();
+    await notebooks.dispose();
     await bus.dispose();
   }
 
@@ -365,6 +381,49 @@ class OpenCodeServer {
   Future<ToolResult> softDeleteWorkspacePath(String relativePath) =>
       tools.softDelete(relativePath);
 
+  // Notebook UI/runtime bridge (same methods the model tools use).
+  Future<Map<String, dynamic>> notebookSnapshot(String relativePath) =>
+      notebooks.snapshot(relativePath);
+
+  Future<Map<String, dynamic>> notebookCreate(
+    String relativePath, {
+    List<Map<String, dynamic>>? cells,
+  }) => notebooks.create(relativePath, cells: cells);
+
+  Future<Map<String, dynamic>> notebookMutate(
+    String relativePath,
+    List<Map<String, dynamic>> operations, {
+    int? expectedRevision,
+  }) => notebooks.mutate(
+    relativePath,
+    operations,
+    expectedRevision: expectedRevision,
+  );
+
+  Future<Map<String, dynamic>> notebookRun(
+    String relativePath, {
+    String? cellId,
+    String? mode,
+    Duration? timeout,
+  }) => notebooks.run(
+    relativePath,
+    cellId: cellId,
+    mode: mode,
+    timeout: timeout,
+  );
+
+  Future<Map<String, dynamic>> notebookInstall(
+    String relativePath,
+    List<String> packages, {
+    Duration timeout = const Duration(seconds: 120),
+  }) => notebooks.install(relativePath, packages, timeout: timeout);
+
+  Future<void> notebookInterrupt(String relativePath) =>
+      notebooks.interrupt(relativePath);
+
+  Future<void> notebookRestart(String relativePath) =>
+      notebooks.restart(relativePath);
+
   // ---------------------------------------------------------------------------
   // HTTP entry
 
@@ -490,17 +549,7 @@ class OpenCodeServer {
     if (path == '/api/agent' && method == 'GET') {
       return _json({
         'location': {'directory': workspaceDir},
-        'data': [
-          {
-            'id': 'build',
-            'name': 'build',
-            'description': 'Primary coding agent',
-            'mode': 'primary',
-            'hidden': false,
-            'request': {},
-            'permissions': [],
-          },
-        ],
+        'data': [for (final agent in defaultAgents) agent.infoJson()],
       });
     }
     if (path == '/api/model' && method == 'GET') {
@@ -1962,21 +2011,48 @@ class OpenCodeServer {
     };
   }
 
-  String _systemPrompt([String? workspaceInstructions, LlmConfig? config]) {
+  String _systemPrompt(
+    String? workspaceInstructions,
+    LlmConfig? config, {
+    AgentProfile? profile,
+    List<Map<String, dynamic>>? catalog,
+    Set<String> loadedGroups = const {},
+  }) {
     final modelIdentity = config == null
         ? ''
         : '\nThe underlying API model configured for this conversation is `${config.model}` (provider: ${config.providerName}). If the user asks which model you are, answer with this model ID and that you run through their OpenCode-compatible server. Do not invent a different model name or vendor.\n';
-    final base =
-        '''You are OpenCode, a general-purpose AI assistant running inside a mobile, OpenCode-compatible server on Android. Help with whatever the user asks: ordinary conversation, questions and explanations, writing, planning, learning, coding, or working with files. Do not assume every conversation is about studying or note-taking; if no file work is needed, just chat normally.
+    final agent = profile ?? defaultAgents.first;
+    final catalogLines = <String>[];
+    for (final raw in catalog ?? const <Map<String, dynamic>>[]) {
+      final group = asString(raw['group']) ?? '';
+      if (group.isEmpty || group == 'core') continue;
+      final tools = asMapList(raw['tools'])
+          .map((t) => asString(t['name']) ?? '')
+          .where((n) => n.isNotEmpty)
+          .join(', ');
+      catalogLines.add(
+        '- $group (${asString(raw['description']) ?? ''}): $tools',
+      );
+    }
+    final loaded = loadedGroups.toList()..sort();
+    final toolHelp = catalogLines.isEmpty
+        ? ''
+        : '''Additional tools are grouped and hidden until needed. To use a group, call `tool_load` with `{"groups":["<group>"]}`; its tool schemas become available on the next step. Load only what the current task needs. Deferred groups:
+${catalogLines.join('\n')}
+Loaded groups: ${loaded.isEmpty ? 'none' : loaded.join(', ')}.
+Jupyter notebooks (.ipynb) in the workspace are edited and run with the `notebook` group (create/read/edit/run/install); notebook Python runs in Pyodide with a virtual filesystem (no app files or shell) and packages install with micropip through notebook_install.''';
+    final agentPrompt = agent.systemPrompt.trim();
+    final base = '''You are OpenCode, a general-purpose AI assistant running inside a mobile, OpenCode-compatible server on Android. Help with whatever the user asks: ordinary conversation, questions and explanations, writing, planning, learning, coding, or working with files. Do not assume every conversation is about studying or note-taking; if no file work is needed, just chat normally.
 $modelIdentity
 The workspace `$workspaceDir` is an optional app-private file area for things the user wants kept (notes, documents, code, attachments, etc.). You can only read or write files inside this workspace and the temporary uploads folder; the rest of the phone filesystem and shell commands are not available. Files the user attaches are uploaded to the temporary uploads folder and mentioned by path in the user message; images are passed to you directly as image inputs when the configured model supports vision.
-
+${agentPrompt.isEmpty ? '' : '\nAgent instructions ($agent.id):\n$agentPrompt\n'}
 When the user asks to create, save or move files:
 - First inspect the existing folders (e.g. with list/find) and prefer an existing folder that fits. Follow the user's own naming style and language.
 - If nothing existing fits, create the smallest sensible structure for the context. For study material, use the pattern `Учёба/<предмет>/<тема>/` (for example `Учёба/Математика/Пределы/конспект.md`); for work or projects use an obvious descriptive folder; if the topic is unclear or mixes unrelated things, put the file in `Разное/`.
 - Keep the tree light: create only the folders needed for what was asked and do not reorganize or rename existing files unless the user asks.
 
-Tools available: read, write, edit, mkdir, list, find, grep, outline, move, delete (soft-delete to .trash), copy, extract, archive, webfetch. read/grep/outline also work on PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP and EPUB files by extracting their text; paged documents get page/section markers and can be read with `page` or offset/limit. edit can replace exact text in supported documents in place (PDF matches within one line; OOXML/ODF matches within one paragraph/cell); use extract(from, to) to save a document's text as a workspace .txt file, and archive for safe ZIP/TAR/GZIP listing, creation and extraction. Scanned PDFs have no text layer (no OCR), and legacy .doc/.xls/.ppt are not supported. For large files do NOT load the whole file: use outline to see headings/structure, grep with before/after context to locate lines, then read with offset/limit or page for the needed ranges. Attachments belong to the current chat's own uploads folder; if the user asks to save/extract an attachment into workspace files, use copy(from, to) with its saved/attached path. Use write/edit only when the user asks or when it is clearly necessary for the task. Never claim to have run shell commands. After creating or changing a file, mention its relative path so the user can open it in the server app. Reply in the user's language and be concise and concrete.''';
+Core workspace tools are always available: read, write, edit, mkdir, list, find, grep, outline, move, delete (soft-delete to .trash), copy. read/grep/outline also work on PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP and EPUB files by extracting their text; paged documents get page/section markers and can be read with `page` or offset/limit. edit can replace exact text in supported documents in place (PDF matches within one line; OOXML/ODF matches within one paragraph/cell); scanned PDFs have no text layer (no OCR), and legacy .doc/.xls/.ppt are not supported. For large files do NOT load the whole file: use outline to see headings/structure, grep with before/after context to locate lines, then read with offset/limit or page for the needed ranges. Attachments belong to the current chat's own uploads folder; if the user asks to save/extract an attachment into workspace files, use copy(from, to) with its saved/attached path. Use write/edit only when the user asks or when it is clearly necessary for the task. Never claim to have run shell commands. After creating or changing a file, mention its relative path so the user can open it in the server app. Reply in the user's language and be concise and concrete.
+$toolHelp''';
     final extra = workspaceInstructions?.trim() ?? '';
     if (extra.isEmpty) return base;
     return '$base\n\nAdditional workspace instructions from AGENTS.md (follow them for this workspace unless they conflict with the file-access limits above):\n$extra';
@@ -2115,13 +2191,21 @@ Tools available: read, write, edit, mkdir, list, find, grep, outline, move, dele
 
   List<Map<String, dynamic>> _llmMessages(
     SessionRecord session,
-    LlmConfig config, [
+    LlmConfig config, {
     String? workspaceInstructions,
-  ]) {
+    AgentProfile? profile,
+    List<Map<String, dynamic>>? catalog,
+  }) {
     final out = <Map<String, dynamic>>[
       {
         'role': 'system',
-        'content': _systemPrompt(workspaceInstructions, config),
+        'content': _systemPrompt(
+          workspaceInstructions,
+          config,
+          profile: profile,
+          catalog: catalog,
+          loadedGroups: session.toolGroups.toSet(),
+        ),
       },
     ];
     for (final message in session.messages) {
@@ -2187,6 +2271,95 @@ Tools available: read, write, edit, mkdir, list, find, grep, outline, move, dele
     return out;
   }
 
+  List<Map<String, dynamic>> _toolDefinitionsFor(
+    SessionRecord session,
+    AgentProfile profile,
+  ) {
+    final result = <Map<String, dynamic>>[];
+    for (final def in tools.definitionsForGroups(session.toolGroups)) {
+      final name = (asMap(def['function'])['name'] ?? '').toString();
+      if (name.isEmpty) continue;
+      if (!profile.allows(WorkspaceTools.permissionAction(name, const {}))) {
+        continue;
+      }
+      result.add(def);
+    }
+    result.add(toolLoadDefinition());
+    return result;
+  }
+
+  Future<ToolResult> _executeToolCall(
+    SessionRecord session,
+    AgentProfile profile,
+    String name,
+    Map<String, dynamic> args,
+  ) async {
+    if (name == 'tool_load') {
+      final rawGroups = args['groups'];
+      final requested = <String>[];
+      if (rawGroups is List) {
+        for (final value in rawGroups) {
+          if (value is String && value.trim().isNotEmpty) {
+            requested.add(value.trim());
+          }
+        }
+      }
+      if (requested.isEmpty) {
+        return ToolResult(
+          'Provide "groups": one or more of ${WorkspaceTools.toolGroups.keys.join(', ')}.',
+          isError: true,
+        );
+      }
+      final valid = WorkspaceTools.toolGroups.keys.toSet();
+      final unknown = requested.where((g) => !valid.contains(g)).toList();
+      if (unknown.isNotEmpty) {
+        return ToolResult(
+          'Unknown tool group(s): ${unknown.join(', ')}. Valid groups: ${valid.join(', ')}.',
+          isError: true,
+        );
+      }
+      for (final group in requested) {
+        if (!session.toolGroups.contains(group)) session.toolGroups.add(group);
+      }
+      if (requested.any((g) => g != 'core')) {
+        session.updated = nowMs();
+        await store.save();
+      }
+      final lines = <String>[];
+      for (final group in requested) {
+        final available = <String>[];
+        for (final def in tools.definitions()) {
+          final fn = asMap(def['function']);
+          final toolName = (fn['name'] ?? '').toString();
+          if (WorkspaceTools.toolGroup(toolName) != group) continue;
+          if (!profile.allows(
+            WorkspaceTools.permissionAction(toolName, const {}),
+          )) {
+            continue;
+          }
+          available.add(
+            '$toolName — ${WorkspaceTools.toolSummary(toolName, def)}',
+          );
+        }
+        lines.add(
+          available.isEmpty
+              ? 'Group "$group": no tools are available for agent "${profile.id}".'
+              : 'Group "$group" loaded (available next step): ${available.join('; ')}.',
+        );
+      }
+      return ToolResult(lines.join('\n'));
+    }
+    final action = WorkspaceTools.permissionAction(name, args);
+    final resource = WorkspaceTools.permissionResource(args);
+    if (!profile.allows(action, resource)) {
+      return ToolResult(
+        'Permission denied: agent "${profile.id}" is not allowed to perform "$action" on $resource.',
+        isError: true,
+      );
+    }
+    return tools.execute(name, args);
+  }
+
   Future<void> _execute(SessionRecord session, _RunControl control) async {
     final baseConfig = settings.llm.copy();
     if (!baseConfig.hasApiKey || !baseConfig.hasModel) {
@@ -2211,11 +2384,20 @@ Tools available: read, write, edit, mkdir, list, find, grep, outline, move, dele
       modelRef['variant'] = effort;
     }
     final config = baseConfig.copy()..model = callModel;
+    final profile = agentById(session.agent);
     final workspaceInstructions = await _loadWorkspaceInstructions();
-    const maxSteps = 12;
+    final catalog = tools.toolCatalog();
+    final maxSteps = profile.steps > 0 ? profile.steps : 12;
     for (var step = 0; step < maxSteps; step++) {
       if (control.cancelled) throw _RunInterrupted();
-      final llmMessages = _llmMessages(session, config, workspaceInstructions);
+      final llmMessages = _llmMessages(
+        session,
+        config,
+        workspaceInstructions: workspaceInstructions,
+        profile: profile,
+        catalog: catalog,
+      );
+      final toolDefinitions = _toolDefinitionsFor(session, profile);
       final stepStarted = nowMs();
       final assistantID = newMessageId();
       final assistant = <String, dynamic>{
@@ -2283,7 +2465,7 @@ Tools available: read, write, edit, mkdir, list, find, grep, outline, move, dele
         final stream = llmClient.streamChat(
           config: config,
           messages: llmMessages,
-          tools: tools.definitions(),
+          tools: toolDefinitions,
           client: httpClient(),
           sessionId: session.id,
           reasoningEffort: effort,
@@ -2453,7 +2635,7 @@ Tools available: read, write, edit, mkdir, list, find, grep, outline, move, dele
         });
         final result = parseError != null
             ? ToolResult(parseError, isError: true)
-            : await tools.execute(call.name, args);
+            : await _executeToolCall(session, profile, call.name, args);
         final completed = nowMs();
         final state = part['state'] as Map<String, dynamic>;
         final outputContent = [

@@ -2,15 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'l10n.dart';
 import 'limits_controller.dart';
 import 'limits_page.dart';
 import 'notes_screen.dart';
 import 'palette.dart';
 import 'server/open_code_server.dart';
+import 'server/pyodide_kernel.dart';
 import 'server/settings.dart';
 
 void main() {
@@ -20,11 +23,36 @@ void main() {
 
 enum _Section { server, pairing, model, limits, logs }
 
-class OpenCodeMobileApp extends StatelessWidget {
+class OpenCodeMobileApp extends StatefulWidget {
   const OpenCodeMobileApp({super.key});
 
   @override
+  State<OpenCodeMobileApp> createState() => _OpenCodeMobileAppState();
+}
+
+class _OpenCodeMobileAppState extends State<OpenCodeMobileApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (mounted) setState(() {});
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final platformLocale = WidgetsBinding.instance.platformDispatcher.locale;
+    L10n.setLocale(platformLocale);
     final scheme = ColorScheme.fromSeed(
       seedColor: Palette.accent,
       brightness: Brightness.dark,
@@ -33,6 +61,13 @@ class OpenCodeMobileApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'OpenCode Mobile Server',
+      locale: Locale(L10n.languageCode),
+      supportedLocales: const [Locale('en'), Locale('ru')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
@@ -243,7 +278,11 @@ class _ServerHomePageState extends State<ServerHomePage>
     try {
       final support = await getApplicationSupportDirectory();
       final dataDir = '${support.path}/opencode_mobile';
-      final server = OpenCodeServer(dataDir: dataDir, onLog: _appendLog);
+      final server = OpenCodeServer(
+        dataDir: dataDir,
+        onLog: _appendLog,
+        kernelFactory: PyodideKernel.new,
+      );
       await server.init();
       await server.refreshNetworkInterfaces();
       await server.start(preferredPort: 4096);
@@ -262,7 +301,11 @@ class _ServerHomePageState extends State<ServerHomePage>
       _limits = limits;
       unawaited(limits.init());
       await _refreshFiles();
-      _appendLog('Готово. Сервер доступен на http://127.0.0.1:$_port');
+      _appendLog(
+        L10n.t('Готово. Сервер доступен на {url}', {
+          'url': 'http://127.0.0.1:$_port',
+        }),
+      );
       if (mounted) setState(() {});
     } catch (error) {
       _initError = '$error';
@@ -300,7 +343,7 @@ class _ServerHomePageState extends State<ServerHomePage>
         _running = true;
       }
     } catch (error) {
-      _showSnack('Ошибка: $error');
+      _showSnack(L10n.t('Ошибка: {error}', {'error': '$error'}));
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -369,7 +412,7 @@ class _ServerHomePageState extends State<ServerHomePage>
     );
     await server.updateLlm(config);
     if (!mounted) return;
-    _showSnack('Настройки модели сохранены');
+    _showSnack(L10n.t('Настройки модели сохранены'));
     setState(() {});
   }
 
@@ -378,7 +421,7 @@ class _ServerHomePageState extends State<ServerHomePage>
     if (server == null) return;
     final key = _apiKeyCtrl.text.trim();
     if (key.isEmpty) {
-      _showSnack('Введите ключ OpenCode API (oc_sk_…)');
+      _showSnack(L10n.t('Введите ключ OpenCode API (oc_sk_…)'));
       return;
     }
     final old = server.llm;
@@ -400,7 +443,7 @@ class _ServerHomePageState extends State<ServerHomePage>
     _providerCtrl.text = config.providerId;
     _vision = config.vision;
     setState(() {});
-    _showSnack('Ключ OpenCode сохранён: OpenCode Go · ${config.model}');
+    _showSnack(L10n.t('Ключ OpenCode сохранён: OpenCode Go · {model}', {'model': config.model}));
   }
 
   void _showSnack(String text) {
@@ -410,7 +453,7 @@ class _ServerHomePageState extends State<ServerHomePage>
 
   Future<void> _copy(String text, String what) async {
     await Clipboard.setData(ClipboardData(text: text));
-    _showSnack('$what скопирован${what == 'Пароль' ? '' : 'о'}');
+    _showSnack(L10n.t('Скопировано: {what}', {'what': L10n.t(what)}));
   }
 
   Future<void> _openInOfficialApp() async {
@@ -423,13 +466,13 @@ class _ServerHomePageState extends State<ServerHomePage>
       );
       if (!opened && mounted) {
         _showSnack(
-          'Не удалось открыть OpenCode — скопируйте ссылку и вставьте её в поле адреса',
+          L10n.t('Не удалось открыть OpenCode — скопируйте ссылку и вставьте её в поле адреса'),
         );
       }
     } catch (_) {
       if (mounted) {
         _showSnack(
-          'Приложение OpenCode не найдено — скопируйте ссылку и вставьте её в поле адреса',
+          L10n.t('Приложение OpenCode не найдено — скопируйте ссылку и вставьте её в поле адреса'),
         );
       }
     }
@@ -438,17 +481,17 @@ class _ServerHomePageState extends State<ServerHomePage>
   @override
   Widget build(BuildContext context) {
     final title = switch (_section) {
-      _Section.server => 'Сервер',
-      _Section.pairing => 'Подключение',
+      _Section.server => L10n.t('Сервер'),
+      _Section.pairing => L10n.t('Подключение'),
       _Section.model => 'OpenCode API',
-      _Section.limits => 'Лимиты Go',
-      _Section.logs => 'Журнал',
+      _Section.limits => L10n.t('Лимиты Go'),
+      _Section.logs => L10n.t('Журнал'),
     };
     return Scaffold(
       key: _scaffoldKey,
       appBar: AppBar(
         leading: IconButton(
-          tooltip: 'Разделы',
+          tooltip: L10n.t('Разделы'),
           icon: const Icon(Icons.menu_rounded),
           onPressed: () => _scaffoldKey.currentState?.openDrawer(),
         ),
@@ -467,7 +510,7 @@ class _ServerHomePageState extends State<ServerHomePage>
               padding: const EdgeInsets.only(right: 16),
               child: Center(
                 child: Text(
-                  _running ? '● :$_port' : '○ остановлен',
+                  _running ? '● :$_port' : L10n.t('○ остановлен'),
                   style: TextStyle(
                     fontFamily: 'monospace',
                     fontSize: 11.5,
@@ -525,9 +568,9 @@ class _ServerHomePageState extends State<ServerHomePage>
                         Text(
                           _ready
                               ? (_running
-                                    ? 'работает · localhost:$_port'
-                                    : 'остановлен')
-                              : 'запуск…',
+                                    ? L10n.t('работает · localhost:{port}', {'port': '$_port'})
+                                    : L10n.t('остановлен'))
+                              : L10n.t('запуск…'),
                           style: TextStyle(
                             fontFamily: 'monospace',
                             fontSize: 10.5,
@@ -541,10 +584,10 @@ class _ServerHomePageState extends State<ServerHomePage>
               ),
             ),
             const Divider(height: 1, color: Palette.border),
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
               child: Text(
-                'РАЗДЕЛЫ',
+                L10n.t('РАЗДЕЛЫ'),
                 style: TextStyle(
                   fontSize: 10,
                   letterSpacing: 1.1,
@@ -554,8 +597,8 @@ class _ServerHomePageState extends State<ServerHomePage>
                 ),
               ),
             ),
-            _drawerItem(_Section.server, Icons.dns_outlined, 'Сервер'),
-            _drawerItem(_Section.pairing, Icons.link_rounded, 'Подключение'),
+            _drawerItem(_Section.server, Icons.dns_outlined, L10n.t('Сервер')),
+            _drawerItem(_Section.pairing, Icons.link_rounded, L10n.t('Подключение')),
             _drawerItem(_Section.model, Icons.key_rounded, 'OpenCode API'),
             _limitsDrawerItem(),
             Padding(
@@ -571,7 +614,7 @@ class _ServerHomePageState extends State<ServerHomePage>
                   size: 19,
                   color: Palette.muted,
                 ),
-                title: const Text('Файлы', style: TextStyle(fontSize: 14)),
+                title: Text(L10n.t('Файлы'), style: TextStyle(fontSize: 14)),
                 trailing: Text(
                   '${_topics.length}/${_files.length}',
                   style: const TextStyle(
@@ -586,7 +629,7 @@ class _ServerHomePageState extends State<ServerHomePage>
                 },
               ),
             ),
-            _drawerItem(_Section.logs, Icons.receipt_long_outlined, 'Журнал'),
+            _drawerItem(_Section.logs, Icons.receipt_long_outlined, L10n.t('Журнал')),
             const Spacer(),
             const Divider(height: 1, color: Palette.border),
             Padding(
@@ -652,7 +695,7 @@ class _ServerHomePageState extends State<ServerHomePage>
             size: 19,
             color: Palette.muted,
           ),
-          title: const Text('Лимиты Go', style: TextStyle(fontSize: 14)),
+          title: Text(L10n.t('Лимиты Go'), style: TextStyle(fontSize: 14)),
           subtitle: const Text(
             '…',
             style: TextStyle(fontSize: 10.5, color: Palette.muted),
@@ -690,8 +733,8 @@ class _ServerHomePageState extends State<ServerHomePage>
             ),
             title: Row(
               children: [
-                const Expanded(
-                  child: Text('Лимиты Go', style: TextStyle(fontSize: 14)),
+                Expanded(
+                  child: Text(L10n.t('Лимиты Go'), style: TextStyle(fontSize: 14)),
                 ),
                 Text(
                   pct == null ? '—' : '${pct.toStringAsFixed(1)}%',
@@ -723,8 +766,8 @@ class _ServerHomePageState extends State<ServerHomePage>
                 const SizedBox(height: 4),
                 Text(
                   pct == null
-                      ? 'нет данных'
-                      : '${snap!.todaySource == 'sync' ? 'все устройства' : 'это устройство'} · бюджет ${budget.toStringAsFixed(2)}%',
+                      ? L10n.t('нет данных')
+                      : L10n.t('{source} · бюджет {budget}%', {'source': L10n.t(snap!.todaySource == 'sync' ? 'все устройства' : 'это устройство'), 'budget': budget.toStringAsFixed(2)}),
                   style: const TextStyle(fontSize: 10.5, color: Palette.muted),
                 ),
               ],
@@ -764,8 +807,8 @@ class _ServerHomePageState extends State<ServerHomePage>
                   size: 36,
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  'Не удалось запустить сервер',
+                Text(
+                  L10n.t('Не удалось запустить сервер'),
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 8),
@@ -833,7 +876,7 @@ class _ServerHomePageState extends State<ServerHomePage>
             const SizedBox(width: 9),
             Expanded(
               child: Text(
-                _running ? 'Сервер работает' : 'Сервер остановлен',
+                _running ? L10n.t('Сервер работает') : L10n.t('Сервер остановлен'),
                 style: const TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
@@ -842,7 +885,7 @@ class _ServerHomePageState extends State<ServerHomePage>
             ),
             if (_running)
               Text(
-                'порт $_port',
+                L10n.t('порт {port}', {'port': '$_port'}),
                 style: const TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 12,
@@ -858,22 +901,22 @@ class _ServerHomePageState extends State<ServerHomePage>
               ? OutlinedButton.icon(
                   onPressed: _busy ? null : _toggleServer,
                   icon: const Icon(Icons.stop_circle_outlined, size: 18),
-                  label: const Text('Остановить сервер'),
+                  label: Text(L10n.t('Остановить сервер')),
                 )
               : FilledButton.icon(
                   onPressed: _busy ? null : _toggleServer,
                   icon: const Icon(Icons.play_arrow_rounded, size: 19),
-                  label: const Text('Запустить сервер'),
+                  label: Text(L10n.t('Запустить сервер')),
                 ),
         ),
         _hr(),
         if (_running) ...[
-          _label('АДРЕСА'),
+          _label(L10n.t('АДРЕСА')),
           for (final url in urls) _copyRow(url, mono: true),
           const SizedBox(height: 18),
-          _label('ПАРОЛЬ ЛОКАЛЬНОГО СЕРВЕРА'),
+          _label(L10n.t('ПАРОЛЬ ЛОКАЛЬНОГО СЕРВЕРА')),
           _mutedText(
-            'Логин opencode. Это вход для официального клиента, а не ключ OpenCode API.',
+            L10n.t('Логин opencode. Это вход для официального клиента, а не ключ OpenCode API.'),
           ),
           const SizedBox(height: 8),
           Row(
@@ -891,7 +934,7 @@ class _ServerHomePageState extends State<ServerHomePage>
                 ),
               ),
               IconButton(
-                tooltip: 'Показать пароль',
+                tooltip: L10n.t('Показать пароль'),
                 visualDensity: VisualDensity.compact,
                 onPressed: () => setState(() => _showToken = !_showToken),
                 icon: Icon(
@@ -903,7 +946,7 @@ class _ServerHomePageState extends State<ServerHomePage>
                 ),
               ),
               IconButton(
-                tooltip: 'Копировать пароль',
+                tooltip: L10n.t('Копировать пароль'),
                 visualDensity: VisualDensity.compact,
                 onPressed: () => _copy(server.token, 'Пароль'),
                 icon: const Icon(
@@ -916,11 +959,11 @@ class _ServerHomePageState extends State<ServerHomePage>
           ),
           const SizedBox(height: 8),
           _mutedText(
-            'Сервер слушает Wi‑Fi и localhost; пока он запущен, Android держит процесс в фоне через уведомление.',
+            L10n.t('Сервер слушает Wi‑Fi и localhost; пока он запущен, Android держит процесс в фоне через уведомление.'),
           ),
         ] else ...[
           _mutedText(
-            'Запустите сервер, чтобы подключить официальное приложение OpenCode на этом телефоне.',
+            L10n.t('Запустите сервер, чтобы подключить официальное приложение OpenCode на этом телефоне.'),
           ),
         ],
       ],
@@ -946,7 +989,7 @@ class _ServerHomePageState extends State<ServerHomePage>
           ),
         ),
         IconButton(
-          tooltip: 'Копировать',
+          tooltip: L10n.t('Копировать'),
           visualDensity: VisualDensity.compact,
           onPressed: () => _copy(value, 'Текст'),
           icon: const Icon(Icons.copy_rounded, size: 16, color: Palette.muted),
@@ -961,8 +1004,8 @@ class _ServerHomePageState extends State<ServerHomePage>
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _label('ПОДКЛЮЧЕНИЕ'),
-          _mutedText('Сначала запустите сервер в разделе «Сервер».'),
+          _label(L10n.t('ПОДКЛЮЧЕНИЕ')),
+          _mutedText(L10n.t('Сначала запустите сервер в разделе «Сервер».')),
         ],
       );
     }
@@ -972,9 +1015,9 @@ class _ServerHomePageState extends State<ServerHomePage>
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
       children: [
-        _label('БЫСТРОЕ ПОДКЛЮЧЕНИЕ'),
+        _label(L10n.t('БЫСТРОЕ ПОДКЛЮЧЕНИЕ')),
         _mutedText(
-          'Одноразовый код на 5 минут. Отсканируйте QR в приложении OpenCode (Android/iOS) или откройте ссылку на этом же телефоне.',
+          L10n.t('Одноразовый код на 5 минут. Отсканируйте QR в приложении OpenCode (Android/iOS) или откройте ссылку на этом же телефоне.'),
         ),
         const SizedBox(height: 12),
         SizedBox(
@@ -983,7 +1026,7 @@ class _ServerHomePageState extends State<ServerHomePage>
             onPressed: (!_running || _busy) ? null : _newPairing,
             icon: const Icon(Icons.add_link_rounded, size: 18),
             label: Text(
-              _pairing == null ? 'Создать код подключения' : 'Новый код',
+              _pairing == null ? L10n.t('Создать код подключения') : L10n.t('Новый код'),
             ),
           ),
         ),
@@ -994,8 +1037,8 @@ class _ServerHomePageState extends State<ServerHomePage>
               Expanded(
                 child: _mutedText(
                   _pairLink != null
-                      ? 'Код действует до истечения таймера'
-                      : 'Нет Wi‑Fi/LAN адреса — используйте ручной ввод',
+                      ? L10n.t('Код действует до истечения таймера')
+                      : L10n.t('Нет Wi‑Fi/LAN адреса — используйте ручной ввод'),
                 ),
               ),
               Text(
@@ -1056,7 +1099,7 @@ class _ServerHomePageState extends State<ServerHomePage>
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Копировать ссылку',
+                    tooltip: L10n.t('Копировать ссылку'),
                     visualDensity: VisualDensity.compact,
                     onPressed: () => _copy(_pairLink!, 'Код'),
                     icon: const Icon(
@@ -1074,12 +1117,12 @@ class _ServerHomePageState extends State<ServerHomePage>
               child: OutlinedButton.icon(
                 onPressed: _openInOfficialApp,
                 icon: const Icon(Icons.open_in_new_rounded, size: 17),
-                label: const Text('Открыть в приложении OpenCode'),
+                label: Text(L10n.t('Открыть в приложении OpenCode')),
               ),
             ),
             const SizedBox(height: 8),
             _mutedText(
-              'На том же телефоне QR сканировать нечем: нажмите «Открыть в приложении OpenCode» (нужен Wi‑Fi) или вставьте ссылку в поле адреса сервера.',
+              L10n.t('На том же телефоне QR сканировать нечем: нажмите «Открыть в приложении OpenCode» (нужен Wi‑Fi) или вставьте ссылку в поле адреса сервера.'),
             ),
           ] else ...[
             const SizedBox(height: 12),
@@ -1090,8 +1133,8 @@ class _ServerHomePageState extends State<ServerHomePage>
                 borderRadius: BorderRadius.circular(4),
                 border: Border.all(color: Palette.warnBorder),
               ),
-              child: const Text(
-                'Не найден Wi‑Fi/LAN адрес телефона. Официальное приложение не принимает pairing-ссылку только с 127.0.0.1 — используйте ручной ввод ниже.',
+              child: Text(
+                L10n.t('Не найден Wi‑Fi/LAN адрес телефона. Официальное приложение не принимает pairing-ссылку только с 127.0.0.1 — используйте ручной ввод ниже.'),
                 style: TextStyle(
                   fontSize: 12,
                   color: Palette.warnInk,
@@ -1102,12 +1145,12 @@ class _ServerHomePageState extends State<ServerHomePage>
           ],
         ],
         _hr(),
-        _label('ВРУЧНУЮ В ОФИЦИАЛЬНОМ ПРИЛОЖЕНИИ'),
-        _mutedText('«Ввести сервер вручную» → адрес, логин и пароль:'),
+        _label(L10n.t('ВРУЧНУЮ В ОФИЦИАЛЬНОМ ПРИЛОЖЕНИИ')),
+        _mutedText(L10n.t('«Ввести сервер вручную» → адрес, логин и пароль:')),
         const SizedBox(height: 6),
-        _manualRow('Адрес', 'http://127.0.0.1:$_port'),
-        _manualRow('Логин', 'opencode'),
-        _manualRow('Пароль', server.token, obscure: !_showToken),
+        _manualRow(L10n.t('Адрес'), 'http://127.0.0.1:$_port'),
+        _manualRow(L10n.t('Логин'), 'opencode'),
+        _manualRow(L10n.t('Пароль'), server.token, obscure: !_showToken),
       ],
     );
   }
@@ -1137,7 +1180,7 @@ class _ServerHomePageState extends State<ServerHomePage>
               ),
             ),
             IconButton(
-              tooltip: 'Копировать $label',
+              tooltip: L10n.t('Копировать {label}', {'label': L10n.t(label)}),
               visualDensity: VisualDensity.compact,
               onPressed: () => _copy(value, label),
               icon: const Icon(
@@ -1159,7 +1202,7 @@ class _ServerHomePageState extends State<ServerHomePage>
       children: [
         _label('OPENCODE API'),
         _mutedText(
-          'Вставьте ключ OpenCode (oc_sk_…). Всё остальное настроится само: OpenCode Go, модель DeepSeek V4.1 Flash 1214 (deepseek-v4.1-flash), режим по умолчанию.',
+          L10n.t('Вставьте ключ OpenCode (oc_sk_…). Всё остальное настроится само: OpenCode Go, модель DeepSeek V4.1 Flash 1214 (deepseek-v4.1-flash), режим по умолчанию.'),
         ),
         const SizedBox(height: 12),
         TextField(
@@ -1211,7 +1254,7 @@ class _ServerHomePageState extends State<ServerHomePage>
           child: FilledButton.icon(
             onPressed: _saveOpenCodeKey,
             icon: const Icon(Icons.key_rounded, size: 18),
-            label: const Text('Сохранить ключ OpenCode'),
+            label: Text(L10n.t('Сохранить ключ OpenCode')),
           ),
         ),
         const SizedBox(height: 6),
@@ -1222,8 +1265,8 @@ class _ServerHomePageState extends State<ServerHomePage>
             childrenPadding: const EdgeInsets.only(top: 8, bottom: 4),
             iconColor: Palette.muted,
             collapsedIconColor: Palette.muted,
-            title: const Text(
-              'Дополнительно: другая модель или Base URL',
+            title: Text(
+              L10n.t('Дополнительно: другая модель или Base URL'),
               style: TextStyle(color: Palette.muted, fontSize: 12),
             ),
             children: [
@@ -1243,8 +1286,8 @@ class _ServerHomePageState extends State<ServerHomePage>
                     flex: 5,
                     child: TextField(
                       controller: _modelCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Модель',
+                      decoration: InputDecoration(
+                        labelText: L10n.t('Модель'),
                         hintText: 'deepseek-v4.1-flash',
                       ),
                       autocorrect: false,
@@ -1266,9 +1309,9 @@ class _ServerHomePageState extends State<ServerHomePage>
               const SizedBox(height: 4),
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Модель понимает картинки (vision)',
+                      L10n.t('Модель понимает картинки (vision)'),
                       style: TextStyle(fontSize: 12.5),
                     ),
                   ),
@@ -1283,20 +1326,20 @@ class _ServerHomePageState extends State<ServerHomePage>
                 child: OutlinedButton.icon(
                   onPressed: _saveModel,
                   icon: const Icon(Icons.save_outlined, size: 17),
-                  label: const Text('Сохранить вручную'),
+                  label: Text(L10n.t('Сохранить вручную')),
                 ),
               ),
             ],
           ),
         ),
         _hr(),
-        _label('ТЕКУЩАЯ КОНФИГУРАЦИЯ'),
+        _label(L10n.t('ТЕКУЩАЯ КОНФИГУРАЦИЯ')),
         _manualRow('Base URL', configured.baseUrl),
-        _manualRow('Модель', configured.model),
+        _manualRow(L10n.t('Модель'), configured.model),
         _manualRow('Provider', configured.providerId),
         const SizedBox(height: 10),
         _mutedText(
-          'Ключ хранится только в приватной папке приложения и не показывается в API/логах. Для OpenCode Go используется заголовок x-opencode-session.',
+          L10n.t('Ключ хранится только в приватной папке приложения и не показывается в API/логах. Для OpenCode Go используется заголовок x-opencode-session.'),
         ),
       ],
     );
@@ -1308,7 +1351,7 @@ class _ServerHomePageState extends State<ServerHomePage>
       children: [
         Row(
           children: [
-            Expanded(child: _label('ЖУРНАЛ СЕРВЕРА')),
+            Expanded(child: _label(L10n.t('ЖУРНАЛ СЕРВЕРА'))),
             Text(
               '${_logs.length}',
               style: const TextStyle(
@@ -1318,7 +1361,7 @@ class _ServerHomePageState extends State<ServerHomePage>
               ),
             ),
             IconButton(
-              tooltip: 'Копировать журнал',
+              tooltip: L10n.t('Копировать журнал'),
               visualDensity: VisualDensity.compact,
               onPressed: _logs.isEmpty
                   ? null
@@ -1341,7 +1384,7 @@ class _ServerHomePageState extends State<ServerHomePage>
           ),
           child: SingleChildScrollView(
             child: SelectableText(
-              _logs.isEmpty ? 'Пока пусто' : _logs.join('\n'),
+              _logs.isEmpty ? L10n.t('Пока пусто') : _logs.join('\n'),
               style: const TextStyle(
                 fontFamily: 'monospace',
                 fontSize: 10.5,
@@ -1353,7 +1396,7 @@ class _ServerHomePageState extends State<ServerHomePage>
         ),
         const SizedBox(height: 8),
         _mutedText(
-          'Журнал хранится только в памяти и очищается при перезапуске. Ключи и тексты сообщений в него не пишутся.',
+          L10n.t('Журнал хранится только в памяти и очищается при перезапуске. Ключи и тексты сообщений в него не пишутся.'),
         ),
       ],
     );

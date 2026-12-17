@@ -82,6 +82,32 @@ workspace keys; service accounts not covered by Go Teams).
   tool_call_id, content:<output texts or error message or "(no output)">}`. Reasoning parts are not re-sent.
 - System prompt intentionally has no shell/full-FS capabilities; model is told never to claim shell execution.
 
+## Agents & permissions
+
+- `lib/server/agents.dart` defines primary profiles: `build` (no extra rules), `plan` (read-only plan), `explain`
+  (explanation-first, read-only). `GET /api/agent` exposes all three; session selection is stored in `SessionRecord.agent`.
+- Permission rules are ordered last-match-wins whole-value wildcards (`*`, `?`) over actions mapped from tools
+  (`read`, `edit`, `execute`, `webfetch`) and resources (path/query arg or `*`). Default is allow; `plan`/`explain`
+  append deny rules for `edit` and `execute`. Enforcement happens server-side in `_executeToolCall` and by hiding
+  denied tool schemas in `_toolDefinitionsFor`; `ask` is not implemented (treated as not denied).
+- Agent prompt is appended inside `_systemPrompt`; `steps` caps the tool loop (default 12).
+
+## Deferred tool loading
+
+- Always sent: `core` group (read, write, edit, mkdir, list, find, grep, outline, move, delete, copy) + `tool_load`.
+- Deferred groups: `documents` (`extract`, `archive`), `web` (`webfetch`), `notebook` (create/read/edit/run/interrupt/
+  restart/install). The system prompt lists group descriptions and tool names from `tools.toolCatalog()`; model calls
+  `tool_load({groups:[...]})`, server adds them to `SessionRecord.toolGroups`, saves, returns available tools for the
+  agent, and next step includes their schemas. Loaded groups persist per session; `tools.definitions()` still returns
+  all registered tools for tests/UI.
+
+## Notebook tools
+
+- `notebook_create(path, cells?)`, `notebook_read(path, cellId?)` (compact cell/output previews), `notebook_edit(path,
+  operations, expectedRevision?)` (set_source/set_type/insert/delete/move/clear_outputs, revision conflict error),
+  `notebook_run(path, cellId?, mode cell|upTo|from|all, timeoutSeconds 1..120)`, `notebook_interrupt`/`notebook_restart`,
+  `notebook_install(path, packages, timeoutSeconds)` (micropip). Results are clipped to 24k chars; Python runs in Pyodide.
+
 ## Tools (`lib/server/tools/`, `WorkspaceTools` facade in `tools.dart`)
 
 All paths resolved through `ScopedFileSystem` (`lib/server/file_scope.dart`) against workspace (primary) + tmp uploads;

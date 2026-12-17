@@ -6,7 +6,7 @@ From project root `/run/media/ivan/Data/Projects/Tools/UniversalOpenCodeServer`:
 
 ```bash
 flutter analyze                                  # must be "No issues found!"
-flutter test                                     # 9 tests currently (all must pass)
+flutter test                                     # 19 tests currently (all must pass)
 flutter build apk --debug                        # incremental ~8-15 s (first build downloads NDK/SDK, ~13 min)
 flutter build apk --release                      # ~15-35 s incrementally; output ~54 MB
 ```
@@ -37,6 +37,12 @@ docs/test fake strings.
     sends text notice.
   - `OpenCode catalog exposes only Chat Completions models with variants`: parser filters Claude/Grok/Gemini, maps image
     capability according to vision flag, variants low/high/max, limits, UTC release date.
+- `test/agents_notebook_test.dart`
+  - agents: `/api/agent` build/plan/explain, explain prompt read-only tools, plan write denial, build `tool_load` enables
+    notebook tools in the next step;
+  - notebooks: create/edit/revision conflict, run cell/upTo/from/all, outputs persisted to .ipynb, read cell, micropip
+    package manifest/env file, invalid package/path rejection, error output, timeout restart, kernel switch/dispose,
+    interrupt, unavailable-kernel error.
 - `test/document_tools_test.dart`
   - document read/search/edit, encodings/DTD rejection, safe archives, output token budget;
   - Flate-compressed PDF extraction + 32 MiB PDF stream-cap rejection; ZIP symlink-metadata preflight rejection.
@@ -91,7 +97,7 @@ dart --packages=.dart_tool/package_config.json tool/limits_sync_smoke.dart
   via Android Studio JBR works; Gradle 9.3.1 wrapper; NDK 28.2 installed during first build, CMake 3.22.1, platform 35
   installed automatically by Flutter NDK/template; platforms 36/37 present).
 - Dependencies: `shelf`, `http`, `path_provider`, `qr_flutter`, `url_launcher`, `archive`, `xml`, `pdf_document`,
-  `pdf_graphics` (+ transitive; `shared_preferences`, `crypto`, `path` were removed as unused). `pdf_cos` is overridden
+  `pdf_graphics`, `flutter_localizations` (SDK) (+ transitive; `shared_preferences`, `crypto`, `path` were removed as unused). `pdf_cos` is overridden
   to the local `third_party/pdf_cos` patch (32 MiB stream cap). Dev: `flutter_test`, `flutter_lints`, `cupertino_icons`.
   Kotlin Android plugin is 2.4.21 (fixes CVE-2026-53914); Gradle wrapper has a pinned `distributionSha256Sum`.
 - Build jank: first build downloaded NDK 28.2 (~2.2 GB), took ~13 min and got interrupted once during move; subsequent

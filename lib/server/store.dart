@@ -21,10 +21,12 @@ class SessionRecord {
     this.archivedMs,
     List<Map<String, dynamic>>? messages,
     List<Map<String, dynamic>>? pending,
+    List<String>? toolGroups,
   }) : model = model ?? <String, dynamic>{},
        tokens = tokens ?? emptyTokens(),
        messages = messages ?? [],
-       pending = pending ?? [];
+       pending = pending ?? [],
+       toolGroups = toolGroups ?? [];
 
   String id;
   String? parentID;
@@ -42,6 +44,7 @@ class SessionRecord {
   int? archivedMs;
   List<Map<String, dynamic>> messages;
   List<Map<String, dynamic>> pending;
+  List<String> toolGroups;
 
   static Map<String, dynamic> emptyTokens() => {
     'input': 0,
@@ -88,6 +91,7 @@ class SessionRecord {
     'archivedMs': archivedMs,
     'messages': messages,
     'pending': pending,
+    'toolGroups': toolGroups,
   };
 
   factory SessionRecord.fromStorage(Map<String, dynamic> json) => SessionRecord(
@@ -107,6 +111,9 @@ class SessionRecord {
     archivedMs: (json['archivedMs'] as num?)?.toInt(),
     messages: asMapList(json['messages']),
     pending: asMapList(json['pending']),
+    toolGroups: json['toolGroups'] is List
+        ? (json['toolGroups'] as List).whereType<String>().toList()
+        : null,
   );
 }
 

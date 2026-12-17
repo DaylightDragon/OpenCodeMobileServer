@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'markdown_view.dart';
+import 'notebook_screen.dart';
 import 'palette.dart';
 import 'server/open_code_server.dart';
+import 'l10n.dart';
 
 const _bg = Palette.bg;
 const _panel = Palette.panel;
@@ -102,23 +104,23 @@ class _NotesScreenState extends State<NotesScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: _panel,
-        title: Text(parent.isEmpty ? 'Новая папка' : 'Новая папка в $parent'),
+        title: Text(parent.isEmpty ? L10n.t('Новая папка') : 'Новая папка в $parent'),
         content: TextField(
           controller: nameCtrl,
           autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Название',
-            hintText: 'Учёба',
+          decoration: InputDecoration(
+            labelText: L10n.t('Название'),
+            hintText: L10n.t('Учёба'),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Отмена'),
+            child: Text(L10n.t('Отмена')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Создать'),
+            child: Text(L10n.t('Создать')),
           ),
         ],
       ),
@@ -126,14 +128,14 @@ class _NotesScreenState extends State<NotesScreen> {
     if (ok == true) {
       final name = nameCtrl.text.trim();
       if (name.isEmpty || name.contains('..') || name.startsWith('.')) {
-        _snack('Некорректное имя папки');
+        _snack(L10n.t('Некорректное имя папки'));
       } else {
         try {
           final path = parent.isEmpty ? name : '$parent/$name';
           await widget.server.createWorkspaceFolder(path);
           await _load();
         } catch (error) {
-          _snack('Не удалось создать: $error');
+          _snack(L10n.t('Не удалось создать: {error}', {'error': '$error'}));
         }
       }
     }
@@ -147,24 +149,24 @@ class _NotesScreenState extends State<NotesScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: _panel,
-        title: const Text('Новый файл'),
+        title: Text(L10n.t('Новый файл')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: topicCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Папка',
-                hintText: 'Учёба/Математика или пусто',
+              decoration: InputDecoration(
+                labelText: L10n.t('Папка'),
+                hintText: L10n.t('Учёба/Математика или пусто'),
               ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: nameCtrl,
               autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Имя файла',
-                hintText: 'файл.md',
+              decoration: InputDecoration(
+                labelText: L10n.t('Имя файла'),
+                hintText: L10n.t('файл.md'),
               ),
             ),
           ],
@@ -172,11 +174,11 @@ class _NotesScreenState extends State<NotesScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Отмена'),
+            child: Text(L10n.t('Отмена')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Создать'),
+            child: Text(L10n.t('Создать')),
           ),
         ],
       ),
@@ -185,30 +187,36 @@ class _NotesScreenState extends State<NotesScreen> {
       var topic = topicCtrl.text.trim().replaceAll(RegExp(r'^/+|/+$'), '');
       var name = nameCtrl.text.trim().replaceAll(RegExp(r'^/+'), '');
       if (name.isEmpty) {
-        _snack('Укажите имя файла');
+        _snack(L10n.t('Укажите имя файла'));
       } else {
         if (!name.split('/').last.contains('.')) name = '$name.md';
         final rel = topic.isEmpty ? name : '$topic/$name';
         final parts = rel.split('/');
         if (parts.any((p) => p.isEmpty || p == '.' || p == '..') ||
             parts.first.startsWith('.')) {
-          _snack('Некорректный путь');
+          _snack(L10n.t('Некорректный путь'));
         } else if (_tree.any((e) => e['path'] == rel)) {
-          _snack('Файл уже существует');
+          _snack(L10n.t('Файл уже существует'));
         } else {
           try {
             final baseName = name.split('/').last;
-            final isMd = baseName.toLowerCase().endsWith('.md');
+            final lower = baseName.toLowerCase();
+            final isMd = lower.endsWith('.md');
+            final isNotebook = lower.endsWith('.ipynb');
             await widget.server.createWorkspaceNote(
               rel,
-              isMd ? '# ${baseName.replaceAll(RegExp(r'\.md$'), '')}\n\n' : '',
+              isMd
+                  ? '# ${baseName.replaceAll(RegExp(r'\.md$'), '')}\n\n'
+                  : isNotebook
+                  ? '{"cells":[],"metadata":{},"nbformat":4,"nbformat_minor":5}\n'
+                  : '',
             );
             await _load();
             if (!mounted) return;
             await _openFile(rel, startEditing: true);
             await _load();
           } catch (error) {
-            _snack('Не удалось создать: $error');
+            _snack(L10n.t('Не удалось создать: {error}', {'error': '$error'}));
           }
         }
       }
@@ -224,23 +232,23 @@ class _NotesScreenState extends State<NotesScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: _panel,
-        title: const Text('Переименовать / переместить'),
+        title: Text(L10n.t('Переименовать / переместить')),
         content: TextField(
           controller: ctrl,
           autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Новый путь',
+          decoration: InputDecoration(
+            labelText: L10n.t('Новый путь'),
             hintText: 'math/new-name.md',
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Отмена'),
+            child: Text(L10n.t('Отмена')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Переместить'),
+            child: Text(L10n.t('Переместить')),
           ),
         ],
       ),
@@ -251,9 +259,9 @@ class _NotesScreenState extends State<NotesScreen> {
         try {
           await widget.server.moveWorkspacePath(oldPath, newPath);
           await _load();
-          _snack('Перемещено: $newPath');
+          _snack(L10n.t('Перемещено: {path}', {'path': newPath}));
         } catch (error) {
-          _snack('Ошибка: $error');
+          _snack(L10n.t('Ошибка: {error}', {'error': '$error'}));
         }
       }
     }
@@ -268,19 +276,19 @@ class _NotesScreenState extends State<NotesScreen> {
       builder: (context) => AlertDialog(
         backgroundColor: _panel,
         title: Text(
-          isDir ? 'Убрать папку в корзину?' : 'Убрать файл в корзину?',
+          isDir ? L10n.t('Убрать папку в корзину?') : L10n.t('Убрать файл в корзину?'),
         ),
         content: Text(
-          '$path\n\nФайл переместится в скрытую папку .trash внутри рабочей папки.',
+          L10n.t('{path}\n\nФайл переместится в скрытую папку .trash внутри рабочей папки.', {'path': path}),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Отмена'),
+            child: Text(L10n.t('Отмена')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Убрать'),
+            child: Text(L10n.t('Убрать')),
           ),
         ],
       ),
@@ -291,7 +299,7 @@ class _NotesScreenState extends State<NotesScreen> {
         _snack(result.output);
       } else {
         await _load();
-        _snack('Перемещено в .trash');
+        _snack(L10n.t('Перемещено в .trash'));
       }
     }
   }
@@ -299,11 +307,13 @@ class _NotesScreenState extends State<NotesScreen> {
   Future<void> _openFile(String path, {bool startEditing = false}) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => FileViewerScreen(
-          server: widget.server,
-          initialPath: path,
-          startEditing: startEditing,
-        ),
+        builder: (_) => path.toLowerCase().endsWith('.ipynb')
+            ? NotebookScreen(server: widget.server, path: path)
+            : FileViewerScreen(
+                server: widget.server,
+                initialPath: path,
+                startEditing: startEditing,
+              ),
       ),
     );
     await _load();
@@ -317,23 +327,23 @@ class _NotesScreenState extends State<NotesScreen> {
       appBar: AppBar(
         backgroundColor: _bg,
         surfaceTintColor: Colors.transparent,
-        title: const Text(
-          'Файлы',
+        title: Text(
+          L10n.t('Файлы'),
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
         ),
         actions: [
           IconButton(
-            tooltip: 'Новая папка',
+            tooltip: L10n.t('Новая папка'),
             onPressed: () => _newFolder(),
             icon: const Icon(Icons.create_new_folder_outlined),
           ),
           IconButton(
-            tooltip: 'Новый файл',
+            tooltip: L10n.t('Новый файл'),
             onPressed: () => _newNote(),
             icon: const Icon(Icons.note_add_outlined),
           ),
           IconButton(
-            tooltip: 'Обновить',
+            tooltip: L10n.t('Обновить'),
             onPressed: _load,
             icon: const Icon(Icons.refresh_rounded),
           ),
@@ -347,7 +357,7 @@ class _NotesScreenState extends State<NotesScreen> {
               controller: _searchCtrl,
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                hintText: 'Поиск по файлам и папкам…',
+                hintText: L10n.t('Поиск по файлам и папкам…'),
                 prefixIcon: const Icon(
                   Icons.search_rounded,
                   size: 19,
@@ -377,7 +387,7 @@ class _NotesScreenState extends State<NotesScreen> {
                     child: Padding(
                       padding: const EdgeInsets.all(20),
                       child: Text(
-                        'Ошибка: $_error',
+                        L10n.t('Ошибка: {error}', {'error': '$_error'}),
                         style: const TextStyle(color: _muted),
                       ),
                     ),
@@ -391,8 +401,8 @@ class _NotesScreenState extends State<NotesScreen> {
                               Center(
                                 child: Text(
                                   _searchCtrl.text.trim().isEmpty
-                                      ? 'Файлов пока нет'
-                                      : 'Ничего не найдено',
+                                      ? L10n.t('Файлов пока нет')
+                                      : L10n.t('Ничего не найдено'),
                                   style: const TextStyle(color: _muted),
                                 ),
                               ),
@@ -466,7 +476,7 @@ class _NotesScreenState extends State<NotesScreen> {
             ),
             if (isDir)
               IconButton(
-                tooltip: 'Файл в папке',
+                tooltip: L10n.t('Файл в папке'),
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.add_rounded, size: 19, color: _muted),
                 onPressed: () => _newNote(folder: path),
@@ -486,18 +496,18 @@ class _NotesScreenState extends State<NotesScreen> {
               },
               itemBuilder: (context) => [
                 if (isDir)
-                  const PopupMenuItem(value: 'new', child: Text('Новый файл')),
+                  PopupMenuItem(value: 'new', child: Text(L10n.t('Новый файл'))),
                 PopupMenuItem(
                   value: 'rename',
                   child: Text(
                     isDir
-                        ? 'Переименовать / переместить'
-                        : 'Переименовать / переместить',
+                        ? L10n.t('Переименовать / переместить')
+                        : L10n.t('Переименовать / переместить'),
                   ),
                 ),
                 PopupMenuItem(
                   value: 'delete',
-                  child: const Text('Убрать в корзину'),
+                  child: Text(L10n.t('Убрать в корзину')),
                 ),
               ],
             ),
@@ -511,6 +521,9 @@ class _NotesScreenState extends State<NotesScreen> {
     final lower = path.toLowerCase();
     if (lower.endsWith('.md') || lower.endsWith('.markdown')) {
       return Icons.article_rounded;
+    }
+    if (lower.endsWith('.ipynb')) {
+      return Icons.code_rounded;
     }
     if (RegExp(r'\.(png|jpe?g|gif|webp|bmp)$').hasMatch(lower)) {
       return Icons.image_outlined;
@@ -582,7 +595,7 @@ class _FileViewerScreenState extends State<FileViewerScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _loading = false);
-      _snack('Не удалось открыть файл: $error');
+      _snack(L10n.t('Не удалось открыть файл: {error}', {'error': '$error'}));
     }
   }
 
@@ -609,11 +622,11 @@ class _FileViewerScreenState extends State<FileViewerScreen> {
         _dirty = false;
         _saving = false;
       });
-      if (!quiet) _snack('Сохранено');
+      if (!quiet) _snack(L10n.t('Сохранено'));
     } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
-      _snack('Ошибка сохранения: $error');
+      _snack(L10n.t('Ошибка сохранения: {error}', {'error': '$error'}));
     }
   }
 
@@ -632,20 +645,20 @@ class _FileViewerScreenState extends State<FileViewerScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: _panel,
-        title: const Text('Переименовать / переместить'),
+        title: Text(L10n.t('Переименовать / переместить')),
         content: TextField(
           controller: ctrl,
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Новый путь'),
+          decoration: InputDecoration(labelText: L10n.t('Новый путь')),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Отмена'),
+            child: Text(L10n.t('Отмена')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Переместить'),
+            child: Text(L10n.t('Переместить')),
           ),
         ],
       ),
@@ -658,9 +671,9 @@ class _FileViewerScreenState extends State<FileViewerScreen> {
           await widget.server.moveWorkspacePath(_path, newPath);
           if (!mounted) return;
           setState(() => _path = newPath);
-          _snack('Перемещено: $newPath');
+          _snack(L10n.t('Перемещено: {path}', {'path': newPath}));
         } catch (error) {
-          _snack('Ошибка: $error');
+          _snack(L10n.t('Ошибка: {error}', {'error': '$error'}));
         }
       }
     }
@@ -672,18 +685,18 @@ class _FileViewerScreenState extends State<FileViewerScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: _panel,
-        title: const Text('Убрать в корзину?'),
+        title: Text(L10n.t('Убрать в корзину?')),
         content: Text(
-          '$_path\n\nФайл переместится в скрытую папку .trash внутри рабочей папки.',
+          L10n.t('{path}\n\nФайл переместится в скрытую папку .trash внутри рабочей папки.', {'path': _path}),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Отмена'),
+            child: Text(L10n.t('Отмена')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Убрать'),
+            child: Text(L10n.t('Убрать')),
           ),
         ],
       ),
@@ -733,7 +746,7 @@ class _FileViewerScreenState extends State<FileViewerScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: _editing ? 'Предпросмотр' : 'Редактировать',
+            tooltip: _editing ? L10n.t('Предпросмотр') : L10n.t('Редактировать'),
             onPressed: _loading
                 ? null
                 : () {
@@ -746,7 +759,7 @@ class _FileViewerScreenState extends State<FileViewerScreen> {
             ),
           ),
           IconButton(
-            tooltip: 'Сохранить',
+            tooltip: L10n.t('Сохранить'),
             onPressed: _loading || !_dirty ? null : () => _save(),
             icon: _saving
                 ? const SizedBox(
@@ -766,16 +779,16 @@ class _FileViewerScreenState extends State<FileViewerScreen> {
                 unawaited(
                   Clipboard.setData(ClipboardData(text: _controller.text)),
                 );
-                _snack('Текст скопирован');
+                _snack(L10n.t('Текст скопирован'));
               }
             },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'copy', child: Text('Копировать текст')),
+            itemBuilder: (context) => [
+              PopupMenuItem(value: 'copy', child: Text(L10n.t('Копировать текст'))),
               PopupMenuItem(
                 value: 'rename',
-                child: Text('Переименовать / переместить'),
+                child: Text(L10n.t('Переименовать / переместить')),
               ),
-              PopupMenuItem(value: 'delete', child: Text('Убрать в корзину')),
+              PopupMenuItem(value: 'delete', child: Text(L10n.t('Убрать в корзину'))),
             ],
           ),
         ],
@@ -783,8 +796,8 @@ class _FileViewerScreenState extends State<FileViewerScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _binary
-          ? const Center(
-              child: Text('Бинарный файл', style: TextStyle(color: _muted)),
+          ? Center(
+              child: Text(L10n.t('Бинарный файл'), style: TextStyle(color: _muted)),
             )
           : _editing
           ? Padding(
@@ -800,12 +813,12 @@ class _FileViewerScreenState extends State<FileViewerScreen> {
                   fontSize: 13,
                   height: 1.45,
                 ),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
                   filled: false,
-                  hintText: 'Текст файла (Markdown поддерживается)…',
+                  hintText: L10n.t('Текст файла (Markdown поддерживается)…'),
                 ),
               ),
             )

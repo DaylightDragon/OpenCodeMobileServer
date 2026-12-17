@@ -37,6 +37,19 @@
 - No server endpoint returns settings; `/api/info` exposes version/pid/urls/tmp path only. Pairing response gives only
   local token + device name, never upstream API key. Sync payload contains only device/name/day_start_hour/days.
 
+## Notebook Python sandbox
+
+- Python executes as Pyodide (CPython/WASM) inside a hidden WebView created by `PyodideKernelEngine` (`MainActivity`
+  channel `opencode_mobile_server/pyodide`). The WebView has no `addJavascriptInterface`, `allowFileAccess=false`,
+  `allowContentAccess=false`, file URL cross-access disabled, navigation blocked (`shouldOverrideUrlLoading` returns true),
+  and no Flutter asset/file URL bridge. Python's `open()`/`os` only see Pyodide MEMFS (virtual, in-memory); app-private
+  files like `settings.json`, workspace attachments and sessions are not reachable from notebook code.
+- Events are pulled by polling `drainEvents()` from Kotlin and forwarded over the method channel; page JS has no native
+  bridge methods. The Pyodide loader/script and pip wheels come from the internet (CDN/PyPI) over HTTPS; notebook code
+  can also make network requests from the WebView. Treat notebook code as untrusted-network-capable, not as offline.
+- Native CPython in the app process is intentionally not used: same UID would expose app files; do not add it without
+  an OS-level isolation design. Kernel timeout/restart destroys the WebView.
+
 ## Android hardening in manifest
 
 - `android:allowBackup="false"`, `android:fullBackupContent="false"`, `android:dataExtractionRules="@xml/data_extraction_rules"`

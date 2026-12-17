@@ -14,6 +14,11 @@
   CP1251/UTF-16 text decoding, in-place editing (PDF line-level; OOXML/ODF paragraph/cell XML replacement), safe
   ZIP/TAR/GZIP archiving, isolate + timeout + size/entry/path/symlink/DTD guards, ZIP metadata preflight and
   32 MiB PDF stream cap, `tmp/doc_cache`.
+- Agents: build/plan/explain profiles with prompts, server-side permission checks, agent picker via `/api/agent`;
+  deferred tool groups loaded with `tool_load` (core tools always present).
+- Notebooks: `.ipynb` editor in Files, cell CRUD/run upTo/from/all, streaming text outputs persisted to nbformat,
+  Pyodide kernel in a hidden sandboxed WebView (CDN 0.27.8), micropip package install with per-notebook env manifest
+  (`notebook_envs/`), fake-kernel tests; UI localized en/ru, README split EN/RU.
 - Attachments: inline images vision, inline text decode, per-session upload isolation
   (`tmp/sessions/<id>/uploads`), adoption/move + path rewrite, cleanup on delete, fork copy, staging 24h cleanup, orphan
   cleanup, `copy` extraction into workspace.
@@ -25,7 +30,12 @@
 ## Backlog / not implemented
 
 - **Tool permission confirmations** using OpenCode V2 permission requests (currently `/api/permission/request|form` return
-  empty and replies are 204; model executes tools without approval). Planned policy per tool/path.
+  empty and replies are 204; model executes allowed tools without approval). Agent rules support deny/allow only; `ask`
+  is treated as not denied. Planned policy per tool/path.
+- **Notebooks**: rich outputs (images/plots/HTML) are stored in nbformat but UI shows only text; no workspace file bridge
+  into the virtual FS (code can create files only in MEMFS); Pyodide assets are fetched from CDN at first kernel start
+  (needs network, ~seconds); interrupt/restart disposes the WebView and loses Python state; one active kernel at a time;
+  kernel state is not resumed after app restart; Python code can use the network (no OS filesystem/app-data access).
 - **Local MCP server** for file read/write configured by app; `/api/mcp` currently empty.
 - **Document generation** `.docx`/`.pptx` planned pure Dart OOXML/ZIP (no LibreOffice/desktop/MCP dependency), with in-app
   preview; not started. Reading/searching/outlining and limited in-place editing of PDF/DOCX/XLSX/PPTX/ODT/ODS/ODP/EPUB

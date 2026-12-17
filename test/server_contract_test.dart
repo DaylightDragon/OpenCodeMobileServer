@@ -246,9 +246,13 @@ void main() {
       expect(((providers['data'] as List).first as Map)['id'], 'testprov');
       final agents = decode(await call('GET', '/api/agent'));
       final agentList = agents['data'] as List;
-      expect(agentList, hasLength(1));
+      expect(agentList, hasLength(3));
       expect((agentList.first as Map)['id'], 'build');
       expect((agentList.first as Map)['mode'], 'primary');
+      expect(
+        agentList.map((a) => (a as Map)['id']).toList(),
+        containsAll(['build', 'plan', 'explain']),
+      );
 
       final listing = decode(await call('GET', '/api/fs/list'));
       expect((listing['location'] as Map)['directory'], server.workspaceDir);
@@ -397,8 +401,19 @@ void main() {
           .toList();
       expect(
         toolNames,
-        containsAll(['read', 'write', 'edit', 'list', 'find', 'webfetch']),
+        containsAll([
+          'read',
+          'write',
+          'edit',
+          'list',
+          'find',
+          'tool_load',
+        ]),
       );
+      // Deferred groups are hidden until tool_load enables them.
+      expect(toolNames, isNot(contains('webfetch')));
+      expect(toolNames, isNot(contains('archive')));
+      expect(toolNames, isNot(contains('notebook_run')));
       final secondMessages = (providerRequests[1]['messages'] as List)
           .cast<Map>();
       expect(

@@ -7,6 +7,7 @@ import 'limits_meter/sync.dart';
 import 'limits_meter/tracker.dart';
 import 'palette.dart';
 import 'server/open_code_server.dart';
+import 'l10n.dart';
 
 /// “Лимиты Go” page: today's spend vs daily budget, API windows, history and sync settings.
 class LimitsPage extends StatefulWidget {
@@ -96,11 +97,11 @@ class _LimitsPageState extends State<LimitsPage> {
       _plan = saved.plan;
       _snack(
         saved.deviceName.isEmpty
-            ? 'Сохранено. Синхронизация выключена: имя устройства не указано.'
-            : 'Сохранено. Устройство: ${saved.deviceName}',
+            ? L10n.t('Сохранено. Синхронизация выключена: имя устройства не указано.')
+            : L10n.t('Сохранено. Устройство: {name}', {'name': saved.deviceName}),
       );
     } catch (error) {
-      _snack('Ошибка сохранения: $error');
+      _snack(L10n.t('Ошибка сохранения: {error}', {'error': '$error'}));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -173,11 +174,11 @@ class _LimitsPageState extends State<LimitsPage> {
           children: [
             Expanded(
               child: _label(
-                'СЕГОДНЯ · ДНЕВНОЙ БЮДЖЕТ ${budget.toStringAsFixed(2)}%',
+                L10n.t('СЕГОДНЯ · ДНЕВНОЙ БЮДЖЕТ {budget}%', {'budget': budget.toStringAsFixed(2)}),
               ),
             ),
             IconButton(
-              tooltip: 'Обновить',
+              tooltip: L10n.t('Обновить'),
               visualDensity: VisualDensity.compact,
               onPressed: busy
                   ? null
@@ -218,10 +219,10 @@ class _LimitsPageState extends State<LimitsPage> {
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Text(
                   pct == null
-                      ? 'нет данных'
+                      ? L10n.t('нет данных')
                       : (over
-                            ? 'бюджет превышен на ${(pct - budget).toStringAsFixed(2)}%'
-                            : 'осталось ${remaining!.toStringAsFixed(2)}% до бюджета'),
+                            ? L10n.t('бюджет превышен на {value}%', {'value': (pct - budget).toStringAsFixed(2)})
+                            : L10n.t('осталось {value}% до бюджета', {'value': remaining!.toStringAsFixed(2)})),
                   style: TextStyle(
                     fontSize: 12.5,
                     color: over ? Palette.danger : Palette.muted,
@@ -246,12 +247,12 @@ class _LimitsPageState extends State<LimitsPage> {
             Expanded(
               child: _muted(
                 snap == null
-                    ? 'Загрузка…'
+                    ? L10n.t('Загрузка…')
                     : (snap.todaySource == 'sync'
-                          ? 'Все устройства (синхронизация включена)'
+                          ? L10n.t('Все устройства (синхронизация включена)')
                           : (snap.todaySource == 'local'
-                                ? 'Это устройство${snap.ownTodayPercent != null ? ' · ${snap.ownTodayPercent!.toStringAsFixed(2)}%' : ''}'
-                                : 'Локальный расход недоступен: ${snap.modelsError ?? 'каталог моделей не загружен'}')),
+                                ? L10n.t('Это устройство{extra}', {'extra': snap.ownTodayPercent != null ? ' · ${snap.ownTodayPercent!.toStringAsFixed(2)}%' : ''})
+                                : L10n.t('Локальный расход недоступен: {reason}', {'reason': snap.modelsError ?? L10n.t('каталог моделей не загружен')}))),
               ),
             ),
             if (snap?.apiUpdated != null)
@@ -289,9 +290,9 @@ class _LimitsPageState extends State<LimitsPage> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _label('ОКНА ЛИМИТОВ'),
+          _label(L10n.t('ОКНА ЛИМИТОВ')),
           _muted(
-            'Укажите API-ключ OpenCode в разделе «OpenCode API» — тогда здесь появятся 5-часовое, недельное и месячное окна.',
+            L10n.t('Укажите API-ключ OpenCode в разделе «OpenCode API» — тогда здесь появятся 5-часовое, недельное и месячное окна.'),
           ),
         ],
       );
@@ -300,15 +301,15 @@ class _LimitsPageState extends State<LimitsPage> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _label('ОКНА ЛИМИТОВ'),
-          _muted(snap?.apiError ?? 'Метры API ещё не загружены.'),
+          _label(L10n.t('ОКНА ЛИМИТОВ')),
+          _muted(snap?.apiError ?? L10n.t('Метры API ещё не загружены.')),
         ],
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _label('ОКНА ЛИМИТОВ · OPENCODE GO'),
+        _label(L10n.t('ОКНА ЛИМИТОВ · OPENCODE GO')),
         for (final m in meters) ...[
           Row(
             children: [
@@ -324,13 +325,13 @@ class _LimitsPageState extends State<LimitsPage> {
               ),
               Expanded(
                 child: Text(
-                  '${m.percent.toStringAsFixed(2)}% из ${(m.shareOfMonth * 100).toStringAsFixed(0)}%',
+                  L10n.t('{percent}% из {share}%', {'percent': m.percent.toStringAsFixed(2), 'share': (m.shareOfMonth * 100).toStringAsFixed(0)}),
                   style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
                 ),
               ),
               if (m.resetsAt != null)
                 Text(
-                  'сброс ${_formatTime(m.resetsAt)}',
+                  L10n.t('сброс {time}', {'time': _formatTime(m.resetsAt)}),
                   style: const TextStyle(fontSize: 10.5, color: Palette.muted),
                 ),
             ],
@@ -358,8 +359,8 @@ class _LimitsPageState extends State<LimitsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _label('ИСТОРИЯ ПО ДНЯМ · % МЕСЯЧНОГО ЛИМИТА'),
-        if (history.isEmpty) _muted('Пока нет данных.'),
+        _label(L10n.t('ИСТОРИЯ ПО ДНЯМ · % МЕСЯЧНОГО ЛИМИТА')),
+        if (history.isEmpty) _muted(L10n.t('Пока нет данных.')),
         if (history.isNotEmpty)
           for (final day in history.reversed.take(10)) ...[
             Row(
@@ -411,23 +412,23 @@ class _LimitsPageState extends State<LimitsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _label('СИНХРОНИЗАЦИЯ УСТРОЙСТВ'),
+        _label(L10n.t('СИНХРОНИЗАЦИЯ УСТРОЙСТВ')),
         if (name.isEmpty) ...[
           _muted(
-            'Выключена. Данные никуда не отправляются, пока вы не укажете имя устройства ниже.',
+            L10n.t('Выключена. Данные никуда не отправляются, пока вы не укажете имя устройства ниже.'),
           ),
         ] else if (cfg.syncUrl.trim().isEmpty ||
             cfg.syncToken.trim().isEmpty) ...[
           _muted(
-            'Имя устройства «$name» указано, но не заданы URL синка и токен — отправка не выполняется.',
+            L10n.t('Имя устройства «{name}» указано, но не заданы URL синка и токен — отправка не выполняется.', {'name': name}),
           ),
         ] else ...[
           _muted(
-            'Устройство «$name»${snap?.syncError == null ? '' : ' · ошибка: ${snap!.syncError}'}',
+            L10n.t('Устройство «{name}»{extra}', {'name': name, 'extra': snap?.syncError == null ? '' : L10n.t(' · ошибка: {error}', {'error': '${snap!.syncError}'})}),
           ),
           if (snap?.syncUpdated != null) ...[
             const SizedBox(height: 4),
-            _muted('Последний обмен: ${_formatTime(snap!.syncUpdated)}'),
+            _muted(L10n.t('Последний обмен: {time}', {'time': _formatTime(snap!.syncUpdated)})),
           ],
           const SizedBox(height: 8),
           for (final d in devices)
@@ -445,7 +446,7 @@ class _LimitsPageState extends State<LimitsPage> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '${d.name}${d.isSelf ? ' (это устройство)' : ''}',
+                      L10n.t('{name}{suffix}', {'name': d.name, 'suffix': d.isSelf ? L10n.t(' (это устройство)') : ''}),
                       style: const TextStyle(fontSize: 13),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -476,28 +477,28 @@ class _LimitsPageState extends State<LimitsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _label('НАСТРОЙКИ ЛИМИТОВ'),
+        _label(L10n.t('НАСТРОЙКИ ЛИМИТОВ')),
         _muted(
-          'API-ключ берётся из раздела «OpenCode API». Ключ, токен синка и пароль сервера шифруются Android Keystore в приватном хранилище приложения.',
+          L10n.t('API-ключ берётся из раздела «OpenCode API». Ключ, токен синка и пароль сервера шифруются Android Keystore в приватном хранилище приложения.'),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _deviceCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Имя устройства',
-            hintText: 'например, Pixel — пусто = не отправлять',
+          decoration: InputDecoration(
+            labelText: L10n.t('Имя устройства'),
+            hintText: L10n.t('например, Pixel — пусто = не отправлять'),
           ),
           autocorrect: false,
         ),
         const SizedBox(height: 6),
         _muted(
-          'Пока поле пустое, синхронизация выключена. С указания имени начинается первая отправка (если заданы URL и токен синка).',
+          L10n.t('Пока поле пустое, синхронизация выключена. С указания имени начинается первая отправка (если заданы URL и токен синка).'),
         ),
         const SizedBox(height: 10),
         TextField(
           controller: _urlCtrl,
-          decoration: const InputDecoration(
-            labelText: 'URL синхронизации',
+          decoration: InputDecoration(
+            labelText: L10n.t('URL синхронизации'),
             hintText: 'https://…/api/sync',
           ),
           keyboardType: TextInputType.url,
@@ -508,7 +509,7 @@ class _LimitsPageState extends State<LimitsPage> {
           controller: _tokenCtrl,
           obscureText: !_showToken,
           decoration: InputDecoration(
-            labelText: 'Токен синхронизации',
+            labelText: L10n.t('Токен синхронизации'),
             hintText: 'SYNC_TOKEN',
             suffixIcon: IconButton(
               icon: Icon(
@@ -531,7 +532,7 @@ class _LimitsPageState extends State<LimitsPage> {
               child: DropdownButtonFormField<String>(
                 initialValue: _plan,
                 dropdownColor: Palette.field,
-                decoration: const InputDecoration(labelText: 'Тариф Go'),
+                decoration: InputDecoration(labelText: L10n.t('Тариф Go')),
                 items: [
                   for (final p in LimitsConfig.plans)
                     DropdownMenuItem(
@@ -547,8 +548,8 @@ class _LimitsPageState extends State<LimitsPage> {
               child: TextField(
                 controller: _hourCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Начало дня (час)',
+                decoration: InputDecoration(
+                  labelText: L10n.t('Начало дня (час)'),
                   hintText: '5',
                 ),
               ),
@@ -559,8 +560,8 @@ class _LimitsPageState extends State<LimitsPage> {
         TextField(
           controller: _budgetCtrl,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Дневной бюджет, %',
+          decoration: InputDecoration(
+            labelText: L10n.t('Дневной бюджет, %'),
             hintText: '3.33',
           ),
         ),
@@ -576,7 +577,7 @@ class _LimitsPageState extends State<LimitsPage> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.save_outlined, size: 18),
-            label: const Text('Сохранить настройки лимитов'),
+            label: Text(L10n.t('Сохранить настройки лимитов')),
           ),
         ),
       ],

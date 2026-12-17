@@ -12,7 +12,12 @@ Read this index first, then the focused documents below. If you change behavior,
   in OpenCode Console (`https://opencode.ai/inference/go/openai/v1`, model `deepseek-v4.1-flash` by default).
   Manual Base URL/model/provider is still available under an “Дополнительно” section.
 - **Files:** app-private workspace (`.../files/opencode_mobile/workspace`) shown in the app's file tree
-  with Markdown preview/editing. No access to the rest of the phone filesystem, no shell.
+  with Markdown preview/editing and a Jupyter `.ipynb` notebook editor (Pyodide kernel). No access to
+  the rest of the phone filesystem, no shell.
+- **Agents:** selectable `build`, `plan` (read-only plan) and `explain` (explanation-first, read-only)
+  profiles with server-side permission checks and deferred tool groups loaded via `tool_load`.
+- **UI languages:** English and Russian (follows system locale; `lib/l10n.dart`). Main README is
+  English (`README.md`), Russian copy is `README.ru.md`.
 - **Limits:** OpenCode Go usage meter ported from `OpenCodeLimitsMeter` (`lib/limits_meter/`), shown in the
   sidebar and a dedicated page. Sync is strictly opt-in and starts only after the user enters a device name.
 - **Secrets:** API key, sync token and local server Basic-auth token are encrypted at rest with
