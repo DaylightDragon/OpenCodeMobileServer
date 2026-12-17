@@ -24,6 +24,7 @@ abstract class FileStore {
   Future<bool> exists(String path);
   Future<bool> isDirectory(String path);
   Future<int> size(String path);
+  Future<DateTime?> modified(String path);
   Future<List<int>> readBytes(String path);
   Future<String> readText(String path);
   Future<void> writeText(
@@ -87,6 +88,15 @@ class LocalFileStore implements FileStore {
   @override
   Future<int> size(String path) async {
     return File(path).length();
+  }
+
+  @override
+  Future<DateTime?> modified(String path) async {
+    try {
+      return await File(path).lastModified();
+    } catch (_) {
+      return null;
+    }
   }
 
   @override

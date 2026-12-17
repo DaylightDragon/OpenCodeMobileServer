@@ -39,6 +39,15 @@ dependencies:
   path_provider: ^2.1.6
   qr_flutter: ^4.1.0
   url_launcher: ^6.3.3
+  archive: ^4.7.1
+  xml: ^7.1.0
+  pdf_document: ^16.5.2
+  pdf_graphics: ^16.5.2
+
+dependency_overrides:
+  # Local patch: cap decompressed PDF stream size (see third_party/pdf_cos/PATCHES.md).
+  pdf_cos:
+    path: third_party/pdf_cos
 
 dev_dependencies:
   flutter_test:
@@ -50,6 +59,8 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  # Test-only direct reference to the locally patched pdf_cos override.
+  pdf_cos: ^16.5.2
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

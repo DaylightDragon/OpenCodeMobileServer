@@ -183,6 +183,7 @@ class OpenCodeServer {
       tmpDir: tmpDir,
       httpClient: _httpClient,
     );
+    await tools.cleanupDocumentCache();
     await _cleanupStaleStagingUploads();
     await _cleanupOrphanSessionUploads();
   }
@@ -1495,6 +1496,7 @@ class OpenCodeServer {
   }
 
   Future<void> _deleteSessionUploads(String sessionId) async {
+    await tools.documents.clearCache();
     final dir = Directory(
       normalizeFsPath('$tmpDir/sessions/${_safeSessionId(sessionId)}'),
     );
@@ -1974,7 +1976,7 @@ When the user asks to create, save or move files:
 - If nothing existing fits, create the smallest sensible structure for the context. For study material, use the pattern `Учёба/<предмет>/<тема>/` (for example `Учёба/Математика/Пределы/конспект.md`); for work or projects use an obvious descriptive folder; if the topic is unclear or mixes unrelated things, put the file in `Разное/`.
 - Keep the tree light: create only the folders needed for what was asked and do not reorganize or rename existing files unless the user asks.
 
-Tools available: read, write, edit, mkdir, list, find, grep, outline, move, delete (soft-delete to .trash), copy, webfetch. For large files do NOT load the whole file: use outline to see headings/structure, grep with before/after context to locate lines, then read with offset/limit for the needed ranges. Attachments belong to the current chat's own uploads folder; if the user asks to save/extract an attachment into workspace files, use copy(from, to) with its saved/attached path. Use write/edit only when the user asks or when it is clearly necessary for the task. Never claim to have run shell commands. After creating or changing a file, mention its relative path so the user can open it in the server app. Reply in the user's language and be concise and concrete.''';
+Tools available: read, write, edit, mkdir, list, find, grep, outline, move, delete (soft-delete to .trash), copy, extract, archive, webfetch. read/grep/outline also work on PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP and EPUB files by extracting their text; paged documents get page/section markers and can be read with `page` or offset/limit. edit can replace exact text in supported documents in place (PDF matches within one line; OOXML/ODF matches within one paragraph/cell); use extract(from, to) to save a document's text as a workspace .txt file, and archive for safe ZIP/TAR/GZIP listing, creation and extraction. Scanned PDFs have no text layer (no OCR), and legacy .doc/.xls/.ppt are not supported. For large files do NOT load the whole file: use outline to see headings/structure, grep with before/after context to locate lines, then read with offset/limit or page for the needed ranges. Attachments belong to the current chat's own uploads folder; if the user asks to save/extract an attachment into workspace files, use copy(from, to) with its saved/attached path. Use write/edit only when the user asks or when it is clearly necessary for the task. Never claim to have run shell commands. After creating or changing a file, mention its relative path so the user can open it in the server app. Reply in the user's language and be concise and concrete.''';
     final extra = workspaceInstructions?.trim() ?? '';
     if (extra.isEmpty) return base;
     return '$base\n\nAdditional workspace instructions from AGENTS.md (follow them for this workspace unless they conflict with the file-access limits above):\n$extra';
@@ -2070,7 +2072,7 @@ Tools available: read, write, edit, mkdir, list, find, grep, outline, move, dele
       } else {
         final bytes = (file['bytes'] as num?)?.toInt();
         textBlocks.add(
-          '[Inline attachment "$name" ($mime${bytes != null ? ', $bytes bytes' : ''}) is binary and cannot be read as text.]',
+          '[Inline attachment "$name" ($mime${bytes != null ? ', $bytes bytes' : ''}) is binary. For supported documents (PDF/DOCX/ODT/XLSX/PPTX/EPUB), use read/grep/outline on its saved path.]',
         );
       }
       final savedPath = asString(file['savedPath']);
@@ -2091,7 +2093,7 @@ Tools available: read, write, edit, mkdir, list, find, grep, outline, move, dele
       }
       if (lines.isNotEmpty) {
         textBlocks.add(
-          'Attached files are stored on the server:\n${lines.join('\n')}\nUse read with offset/limit, grep with context, or outline to inspect only the needed parts instead of loading whole large files.',
+          'Attached files are stored on the server:\n${lines.join('\n')}\nUse read with offset/limit or page, grep with context, or outline to inspect only the needed parts instead of loading whole large files; PDF/DOCX/XLSX/PPTX/ODT/ODS/ODP/EPUB attachments are extracted automatically by these tools.',
         );
       }
     }

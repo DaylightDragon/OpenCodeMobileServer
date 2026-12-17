@@ -62,7 +62,7 @@ workspace keys; service accounts not covered by Go Teams).
     `<model>` (provider: `<providerName>`). If the user asks which model you are, answer with this model ID and
     that you run through their OpenCode-compatible server. Do not invent a different model name or vendor.”
     (Models like DeepSeek can otherwise hallucinate being Claude; do not remove this grounding.)
-  - tool list and large-file instructions (outline/grep/read ranges, copy attachments, no shell).
+  - tool list and large-file instructions (outline/grep/read ranges or page, document read/edit/extract/archive, copy attachments, no shell).
   - if workspace root has `AGENTS.md` (file, non-directory, trimmed non-empty, capped 20k chars + truncation marker),
     appended as additional workspace instructions (cannot override sandbox/file limits); `_loadWorkspaceInstructions`.
     AGENTS.md is NOT auto-created; baseline behavior lives in code.
@@ -82,34 +82,54 @@ workspace keys; service accounts not covered by Go Teams).
   tool_call_id, content:<output texts or error message or "(no output)">}`. Reasoning parts are not re-sent.
 - System prompt intentionally has no shell/full-FS capabilities; model is told never to claim shell execution.
 
-## Tools (`WorkspaceTools`, `lib/server/tools.dart`)
+## Tools (`lib/server/tools/`, `WorkspaceTools` facade in `tools.dart`)
 
-All paths resolved against workspace (primary) + tmp uploads; `--relative` paths resolve in workspace; absolute paths
-must be inside allowed roots. Hidden segments (starting `.` or `.trash`) are skipped in `list/find/grep` and blocked as
-destinations for `copy/edit?` (edit/write inside `.trash` not blocked by write, only hidden traversal rules per methods).
-Tool results are strings with `isError`; errors returned to model, never thrown to run loop.
+All paths resolved through `ScopedFileSystem` (`lib/server/file_scope.dart`) against workspace (primary) + tmp uploads;
+relative paths resolve in workspace; absolute paths must be inside allowed roots. Hidden segments (starting `.` or
+`.trash`) are skipped in `list/find/grep` and blocked as destinations. Tool results are strings with `isError`; errors
+returned to model, never thrown to run loop. Tool definitions live in `FileToolsGroup` (`tools/fs_tools.dart`) and
+`ArchiveTools` (`tools/archive_tools.dart`); `WorkspaceTools` preserves the previous public API + UI helpers.
 
 | Tool | Args | Behavior |
 | --- | --- | --- |
-| `read` | `path`, `offset`/`startLine`/`start`, `limit` or `endLine`/`end` | text file ≤4 MB, line-numbered, max 60 000 chars, default 300 lines/max 2000; binary/too large errors; dir → use list |
-| `write` | `path`, `content` | create/overwrite workspace file, parents auto-created |
-| `edit` | `path`, `oldString`, `newString`, `replaceAll?` | exact text replace; missing/ambiguous (unless replaceAll) errors |
+| `read` | `path`, `offset`/`startLine`/`start`, `limit` or `endLine`/`end`, `page?` | text ≤25 MB line-numbered; documents extracted to virtual text with metadata header, `=== page/slide/sheet N ===` markers, page tags, max 60 000 chars, default 300 lines/max 2000; `page` selects one section; binary returns `Binary file` + hint; dir → use list |
+| `write` | `path`, `content` | create/overwrite text file, parents auto-created; invalidates document cache for path |
+| `edit` | `path`, `oldString`, `newString`, `replaceAll?` | exact text replace for text files; **in-place document edit** for PDF (single-line matches, `PdfEditor.replaceText` incremental save), DOCX/PPTX/XLSX/ODT/ODS/ODP (matches within one paragraph/cell/linked-string XML part, preserved formatting/container); missing/ambiguous (unless replaceAll) errors; binary/unsupported formats return clear error |
 | `mkdir` | `path` | create folder (workspace) |
-| `list` | `path="."` | visible entries (non-hidden, ≤500) with trailing `/` for dirs |
-| `find` | `query`, `path`, `limit` | visible files whose relative path contains query |
-| `grep` | `query`, `path`, `limit`, `before`, `after` (0–5) | case-insensitive substring across visible files (workspace or absolute tmp path); max 1 MB/file; output `rel:line: text` matches, context lines use `-` marker, `--` separators; caps matches |
-| `outline` | `path` | Markdown headings with line numbers, or first 40 non-empty lines if no headings; total lines/bytes |
-| `move` | `from`, `to` | move/rename inside workspace; refuses existing destination/root/`.trash`; creates parent |
-| `delete` | `path` | soft-delete → workspace `.trash/<epochMs>_<basename>` (recoverable), refuses root/hidden paths |
-| `copy` | `from`, `to` | copies any file inside workspace/tmp (e.g. chat attachment `savedPath` or session upload path) to a workspace destination; binary-safe; refuses existing destination or hidden dest; used to “extract” attachments into notes/files |
+| `list` | `path="."` | visible entries (non-hidden, ≤500) with trailing `/` for dirs; output clipped 24k chars |
+| `find` | `query`, `path`, `limit` | visible files whose relative path contains query; output clipped 24k |
+| `grep` | `query`, `path`, `limit`, `before`, `after` (0–5) | case-insensitive substring across visible files (workspace or absolute tmp path); text files >1 MB skipped, docs extracted (up to 25 MB); matches `rel:line[ [page N]]: text`, context `-`, `--` separators; caps 80 matches / 24k chars |
+| `outline` | `path` | text/Markdown headings or first 40 lines; documents: metadata + outline (PDF bookmarks or page starts, DOCX/ODT headings, PPTX slide titles, XLSX/ODS sheet names, EPUB headings) with virtual line/page refs; output clipped 24k |
+| `extract` | `from`, `to` | extract document/text text to a new workspace plain-text file with page/section markers; returns only summary (path, lines/chars), not content |
+| `archive` | `action: list\|create\|extract`, `path`/`from`/`to`, `format?` | safe archives: list ZIP/TAR/GZIP; ZIP central directory is preflighted so symlink metadata is rejected before payload decoding; extract to a new workspace folder (rejects `..`, absolute paths, symlinks/hardlinks, duplicates, hidden entries skipped, ≤2000 entries, 25 MB/entry, 64 MB total, 50 MB input, no overwrite, rollback on failure); create ZIP or TAR.GZ from workspace file/folder (hidden files skipped) |
+| `move` | `from`, `to` | move/rename inside workspace; refuses existing destination/root/`.trash`; creates parent; clears doc cache |
+| `delete` | `path` | soft-delete → workspace `.trash/<epochMs>_<basename>` (recoverable), refuses root/hidden paths; clears doc cache |
+| `copy` | `from`, `to` | copies any file inside workspace/tmp (e.g. chat attachment `savedPath` or session upload path) to workspace; binary-safe; refuses existing destination or hidden dest |
 | `webfetch` | `url` | HTTP(S) GET timeout 20 s, returns HTTP status + body truncated 24k chars; outbound network allowed |
 
-- `delete` in the app's file UI (`softDeleteWorkspacePath`) uses the same `.trash` logic.
-- `FileStore` (`file_store.dart`): abstraction (`exists/isDirectory/size/readBytes/readText/writeText/writeBytes/mkdir/
-  move/remove/list/walkFiles/contains/relative/resolveRelative`) + `LocalFileStore`. `WorkspaceTools` uses
-  `workspaceStore` (app-private workspace) + private tmp store; `FileStore` injection point exists for future SAF,
-  but per product decision no full FS/SAF is enabled.
-- `WorkspaceTools` also exposes UI helpers: `workspaceFiles`, `workspaceTopics`, `workspaceTree`, `readWorkspaceText`,
-  `writeWorkspaceText`, `createWorkspaceTopic`, `createWorkspaceNote`, `createWorkspaceFolder`, `moveWorkspacePath`,
-  `softDelete`.
+### Document extraction / editing (`lib/server/documents/`)
+
+- Supported read/search/outline: plain text (UTF-8/UTF-16 BOM/heuristic, Windows-1251 fallback), PDF (text layer),
+  DOCX/XLSX/PPTX, ODT/ODS/ODP, EPUB. Legacy `.doc/.xls/.ppt` (OLE binary) and password-protected OOXML return a clear
+  unsupported notice; scanned PDFs get an empty-text warning (no OCR). XLSX uses cached values only; formulas are never
+  evaluated. DOCX/PPTX/ODT extraction streams XML; tables become ` | ` rows.
+- Format detection is by magic bytes (`%PDF-`, ZIP central directory with known entries, OLE header), not extension.
+- Extraction runs in a spawned isolate with a 30 s timeout (kill on timeout); caps: 2M chars, 1000 pages/slides/sheets,
+  8 MB XML chars/part, 4096 zip entries, 25 MB/entry, 64 MB total, 32 MiB per decoded PDF stream (Flate/LZW/RunLength);
+  DTD/ENTITY declarations rejected; XML/zip handled by verified pure-Dart packages (see below). Extracted JSON cached at `tmp/doc_cache/<path-hash>.json` with
+  path/size/mtime/version envelope validation; cache cleared at init and on session delete, invalidated on write/edit,
+  cleared on move/delete. Session upload paths are read directly (no copy needed).
+- Editing uses `pdf_document` `PdfEditor.replaceText` (incremental save; count 0 if font cannot encode replacement) and
+  `package:xml` DOM text-node replacement across runs within a paragraph/cell/shared string, then `package:archive`
+  repacks the container (all other entries copied byte-for-byte). PDF matches do not cross lines; OOXML/ODF matches do
+  not cross paragraphs/cells; ODF `text:s`/tabs/line-break are not text-node editable.
+- Dependencies (checked: verified pub.dev publishers, matching GitHub repos, pure Dart, no native SDK):
+  `archive` 4.7.1 (publisher `taosengine.com`, `brendan-duncan/archive`), `xml` 7.1.0 (publisher `lukas-renggli.ch`,
+  `renggli/dart-xml`), `pdf_document`/`pdf_graphics`/`pdf_cos` 16.5.2 (publisher `benmilanko.com`,
+  `ben-milanko/dart-pdf`, Apache-2.0, text extraction/editing; no pdfium/Syncfusion/LibreOffice).
+  `pdf_cos` is locally patched in `third_party/pdf_cos` via `dependency_overrides` to cap decoded PDF streams at
+  32 MiB (see `third_party/pdf_cos/PATCHES.md`).
+- `FileStore` (`file_store.dart`) has `modified()` used by cache invalidation. `WorkspaceTools` creates the shared
+  `ScopedFileSystem`, `DocumentService`, tool map and keeps UI helpers (`workspaceFiles/Topics/Tree`, `readWorkspaceText`,
+  `writeWorkspaceText`, `createWorkspaceTopic/Note`, `moveWorkspacePath`, `softDelete`). Future SAF hook unchanged.
 - `copy` extraction + attachments lifecycle: see `files-attachments.md`.

@@ -80,6 +80,35 @@
 6. Key loss/rotation: updating API key in UI re-encrypts; revoke old key in Console; sync token rotation requires updating
    Vercel env + each device's Limits settings.
 
+## Dependency and parser hardening
+
+### Audit results (2026-12-17)
+
+- `pubspec.lock`: 71 hosted packages, all from pub.dev; `sha256` matched pub.dev for every package; no
+  discontinued packages. OSV querybatch and pub.dev advisory API reported no active advisories for the locked
+  versions. Historical advisories (`archive` < 3.3.8 path traversal/filename spoofing, `http` < 0.13.3 header
+  injection) do not affect locked `archive` 4.7.1 / `http` 1.7.0.
+- Licenses: 57 BSD-3-Clause, 8 MIT, 6 Apache-2.0; no GPL/AGPL/copyleft. New document packages have no build
+  hooks; `archive`/`xml`/`pdf_*` have no network or process calls.
+- Document dependencies: `archive` 4.7.1 (MIT), `xml` 7.1.0 (MIT; 7.2.0 requires Dart >= 3.14 while app is on
+  3.13.4), `pdf_document`/`pdf_graphics` 16.5.2 (Apache-2.0), `pdf_cos` 16.5.2 (Apache-2.0, local path override).
+- `pdf_cos` is overridden to `third_party/pdf_cos`, so pub no longer verifies its archive SHA-256 in
+  `pubspec.lock`; re-run the audit and `PATCHES.md` review when updating `pdf_document`/`pdf_graphics`.
+- Kotlin Android Gradle plugin is 2.4.21 (>= 2.4.20 fixes CVE-2026-53914 unsafe build-cache deserialization);
+  AGP 9.1.0 had no OSV advisory at audit time; Gradle wrapper distribution SHA-256 is pinned in
+  `android/gradle/wrapper/gradle-wrapper.properties`.
+
+### Parser guards
+
+- `decodeZipChecked` preflights the ZIP central directory with `ZipDirectory.headers(files: false)` and rejects
+  symlink metadata and oversized declared entries before `ZipDecoder` reads payloads (avoids eager symlink
+  decompression in `archive` 4.7.1, including on the main isolate).
+- `pdf_cos` is locally patched in `third_party/pdf_cos` (Apache-2.0, see `PATCHES.md`): Flate/zlib, LZW and
+  RunLength outputs are capped at 32 MiB per stream.
+- Residual risk: document extraction still runs a pure-Dart parser over untrusted files inside a 30 s isolate;
+  other filter/parser bugs could cause DoS (OOM/CPU), and attachment files from the client should be treated as
+  untrusted input. Run `flutter analyze`/`flutter test` and an advisor scan when bumping dependencies.
+
 ## Known security gaps / ideas
 
 - API key/sync token encryption relies on Keystore; if keystore key is invalidated (factory reset clears app data; some

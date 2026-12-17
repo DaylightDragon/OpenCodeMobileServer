@@ -15,8 +15,27 @@ lib/
   server/
     open_code_server.dart   HTTP routes, auth/pairing, SSE, session/inbox/run loop, prompt attachment adoption, uploads cleanup
     llm.dart                OpenAI Chat Completions streaming client (SSE + JSON fallback, tools, reasoning_effort, headers)
-    tools.dart              WorkspaceTools: read/write/edit/mkdir/list/find/grep/outline/move/delete/copy/webfetch
-    file_store.dart         FileStore abstraction + LocalFileStore (only implementation; future SAF/all-files hook)
+    tools.dart              WorkspaceTools facade: tool registry + UI workspace helpers
+    file_scope.dart         ScopedFileSystem: shared workspace/tmp path resolution, hidden checks
+    file_store.dart         FileStore abstraction + LocalFileStore (only implementation; future SAF/all-files hook, modified())
+    tools/
+      tool.dart             ToolResult, ToolContext, limits, Tool interface
+      fs_tools.dart         read/write/edit/mkdir/list/find/grep/outline/move/delete/copy/webfetch/extract
+      archive_tools.dart    archive action list/create/extract (ZIP/TAR/GZIP limits and path/symlink guards)
+    documents/
+      document_text.dart    DocLine/DocOutlineEntry/ExtractedDocument (JSON for cache/isolate)
+      text_decoder.dart     UTF-8/UTF-16/Windows-1251 decoding, binary sniff
+      document_service.dart isolate extraction/edit, tmp/doc_cache, DocumentService load/editIfDocument
+      extractors.dart       magic sniff + dispatch + binary/OLE notices
+      ooxml_extractor.dart  DOCX/XLSX/PPTX streaming extraction
+      odf_extractor.dart    ODT/ODS/ODP extraction
+      pdf_extractor.dart    PDF text-layer extraction (pdf_document/pdf_graphics)
+      epub_extractor.dart   EPUB spine/XHTML extraction
+      document_editor.dart  in-place PDF editor + XML text-node replacement + ZIP repack
+      zip_support.dart      ZIP central-directory preflight + checked decode/read/rebuild, XML size/DTD guards, ExtractionLimits
+      text_sink.dart        capped lines/outline/warnings builder
+third_party/
+  pdf_cos/                local patched pdf_cos 16.5.2 via dependency_overrides (32 MiB decoded-stream cap; PATCHES.md)
     store.dart              SessionRecord + JSON persistence (sessions.json)
     settings.dart           LlmConfig, LimitsConfig storage, ServerSettings with encrypted secrets
     secret_cipher.dart      SecretCipher: AndroidKeystoreCipher (MethodChannel) / PlainSecretCipher for non-Android tests
@@ -33,6 +52,7 @@ assets/icon_concepts/       SVG/PNG drafts of concepts A/B and preview.png (C wa
 scripts/start_pixel_emulator.sh   workaround for HiDPI AVD window size (sets window.scale=0.29 before launch)
 test/
   server_contract_test.dart       HTTP contract + tools + attachments + catalog parser
+  document_tools_test.dart        document read/search/edit, encodings, archive safety, output budget
   limits_meter_test.dart          pricing/day/sync/secure settings/tracker sync opt-in
 tool/limits_sync_smoke.dart       manual live sync smoke (reads desktop meter config; always deletes test device)
 docs/agents/               this documentation
@@ -53,7 +73,8 @@ README.md                  user-facing overview (Russian); this folder is the de
 3. UI listens to server/limits via `setState` and `ListenableBuilder`; lifecycle `resumed` refreshes workspace files.
 4. `dispose()` disposes limits timer, stops server/foreground service and `bus`.
 5. `OpenCodeServer` is a single instance per app process; it owns `ServerSettings`, `SessionStore`, `EventBus`,
-   `OpenAiCompatibleClient`, `WorkspaceTools`, HTTP server, active-run maps, model catalog cache, pairing codes.
+   `OpenAiCompatibleClient`, `WorkspaceTools` (with shared `DocumentService` + `tmp/doc_cache` cleanup), HTTP server,
+   active-run maps, model catalog cache, pairing codes.
 
 ## Data directory layout (Android)
 
@@ -68,6 +89,7 @@ workspace/            user-visible files (notes/docs/code); hidden .trash/ is so
 tmp/
   uploads/            client upload staging (24h cleanup at init)
   sessions/<sessionId>/uploads/   per-chat attachments (cleaned when session deleted; orphan dirs cleaned at init)
+  doc_cache/          extracted document JSON cache (cleared at init and on session delete; validated by path/size/mtime)
 ```
 
 `settings.json` logical shape (actual saved values of secrets are `enc:v1:<...>`):

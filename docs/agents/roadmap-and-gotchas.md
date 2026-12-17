@@ -9,7 +9,11 @@
 - OpenAI Chat Completions streaming provider client, tool loop (12 steps), reasoning/text deltas, usage accumulation.
 - Neutral general-purpose assistant prompt, optional `AGENTS.md` workspace instructions, optional file organization
   guidance (`Учёба/<предмет>/<тема>/`, `Разное/`, inspect existing folders first).
-- Workspace file tree + Markdown preview/editor, tools read/write/edit/mkdir/list/find/grep/outline/move/delete/copy/webfetch.
+- Workspace file tree + Markdown preview/editor, tools read/write/edit/mkdir/list/find/grep/outline/move/delete/copy/webfetch/extract/archive.
+- Document tools: PDF/DOCX/XLSX/PPTX/ODT/ODS/ODP/EPUB text extraction + virtual line/page markers, outline, grep,
+  CP1251/UTF-16 text decoding, in-place editing (PDF line-level; OOXML/ODF paragraph/cell XML replacement), safe
+  ZIP/TAR/GZIP archiving, isolate + timeout + size/entry/path/symlink/DTD guards, ZIP metadata preflight and
+  32 MiB PDF stream cap, `tmp/doc_cache`.
 - Attachments: inline images vision, inline text decode, per-session upload isolation
   (`tmp/sessions/<id>/uploads`), adoption/move + path rewrite, cleanup on delete, fork copy, staging 24h cleanup, orphan
   cleanup, `copy` extraction into workspace.
@@ -24,7 +28,9 @@
   empty and replies are 204; model executes tools without approval). Planned policy per tool/path.
 - **Local MCP server** for file read/write configured by app; `/api/mcp` currently empty.
 - **Document generation** `.docx`/`.pptx` planned pure Dart OOXML/ZIP (no LibreOffice/desktop/MCP dependency), with in-app
-  preview; not started.
+  preview; not started. Reading/searching/outlining and limited in-place editing of PDF/DOCX/XLSX/PPTX/ODT/ODS/ODP/EPUB
+  are implemented (see `llm-and-tools.md`). Legacy OLE `.doc/.xls/.ppt`, OCR for scanned PDFs, RTF, `.odg`/`.odf`-flat
+  variants and deep PDF layout/table fidelity are not supported.
 - **Anthropic Messages / OpenAI Responses / Gemini generate-content** providers not supported (only Chat Completions).
   Free `-free` OpenCode models may be 403 outside official clients.
 - **Shell/PTY/full filesystem/SAF/all-files access** intentionally excluded by user constraint. FileStore abstraction is a

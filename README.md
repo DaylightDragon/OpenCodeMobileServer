@@ -50,11 +50,19 @@ HTTP API прямо на телефоне. Официальное приложе
   помечаются как недоступные для текста. Файлы, загруженные клиентом в tmp (`Attached file:
   \`/path\``), доступны модели по пути через `read`/`grep`/`outline`.
 - **Инструменты агента** (ограничены рабочей папкой и tmp-папкой загрузок):
-  `read` (offset/limit, startLine/endLine), `write`, `edit`, `mkdir`, `list`, `find`,
-  `grep` (контекст `before`/`after`, поиск по вложенным файлам в tmp), `outline` (заголовки
-  Markdown / первые строки для выбора диапазона), `move`, `delete` (мягкое удаление в `.trash`),
-  `webfetch`. Shell/PTY и доступ к остальной файловой системе намеренно отключены —
-  системный промпт и проверка путей не выпускают инструменты за пределы рабочей папки.
+  `read` (offset/limit, `page` для документов), `write`, `edit`, `mkdir`, `list`, `find`,
+  `grep` (контекст `before`/`after`, поиск по вложенным файлам в tmp и документам), `outline`,
+  `extract` (сохранить текст документа в `.txt`), `archive` (list/create/extract ZIP/TAR.GZ
+  с защитой от path traversal, symlink и распаковки-бомб), `move`, `delete` (мягкое удаление
+  в `.trash`), `copy`, `webfetch`. `read/grep/outline` понимают текст (UTF‑8/UTF‑16/CP1251),
+  PDF (текстовый слой), DOCX/XLSX/PPTX, ODT/ODS/ODP, EPUB; `edit` умеет заменять текст в PDF
+  (в пределах строки), DOCX/PPTX/XLSX/ODT/ODS/ODP (в пределах абзаца/ячейки). PDF и XML/ZIP
+  разбираются проверенными pure‑Dart пакетами (`pdf_document`/`pdf_graphics`, `archive`,
+  `xml`; `pdf_cos` — локальный патч с лимитом распаковки потока 32 МиБ); тяжёлые SDK и нативные
+  рендереры не используются. Сканированные PDF (нет текстового
+  слоя, OCR нет) и старые бинарные `.doc/.xls/.ppt` явно отклоняются с подсказкой. Shell/PTY и
+  доступ к остальной файловой системе намеренно отключены — системный промпт и проверка путей
+  не выпускают инструменты за пределы рабочей папки.
 - **Заметки по темам**: `…/opencode_mobile/workspace` во внутреннем хранилище приложения (не в
   общей памяти) — сборник заметок по домашним заданиям и темам. В UI «Заметки по темам» файлы
   сгруппированы по папкам-темам; можно создать тему, новую заметку (Markdown), открыть и
@@ -84,12 +92,33 @@ HTTP API прямо на телефоне. Официальное приложе
   переименование/архивация/удаление, вложения-файлы через upload) должен работать.
 - **Заголовок сессии** не генерируется моделью: берётся из первого сообщения (до 60 символов).
 - **Без TLS**: сервер работает по HTTP в локальной сети и защищён паролем; трафик в Wi‑Fi не
-  шифруется. API-ключ и токен лежат в приватном хранилище приложения в открытом виде.
+  шифруется. API-ключ, sync-токен и локальный пароль в `settings.json` шифруются AES-256-GCM
+  ключом AndroidKeyStore (`enc:v1:…`), старые plaintext-значения мигрируют при загрузке.
 - **Фоновая служба**: на Android 15+ `specialUse` требует декларации для Play; сборка рассчитана
   на sideload/личное использование. Ограничения расхода батареи на некоторых прошивках всё равно
   могут останавливать сервер.
 - **Порт/адрес**: порт фиксирован 4096..4107; адрес LAN определяется через `NetworkInterface.list`.
   Если Wi‑Fi нет, pairing-ссылка не показывается, остаётся ручной ввод `127.0.0.1`.
+
+## Безопасность
+
+- **Песочница файлов**: инструменты работают только внутри `workspace` и `tmp` приложения; shell/PTY,
+  SAF и доступ к остальной ФС отключены. Скрытые пути и выход за корень блокируются, `delete` —
+  мягкое удаление в `.trash`.
+- **Документы и архивы**: ZIP проверяется по central directory до чтения payload’ов (path traversal,
+  symlink/hardlink, лимиты записей и размеров), XML DTD/ENTITY запрещены, разбор документов идёт в
+  изоляте с таймаутом 30 с; для `pdf_cos` используется локальный патч с лимитом распаковки потока
+  32 МиБ (см. `third_party/pdf_cos/PATCHES.md`).
+- **Секреты**: API-ключ, sync-токен и локальный пароль хранятся только в `settings.json` в виде
+  `enc:v1:…`, шифруются AndroidKeyStore (AES-256-GCM), резервное копирование отключено, в логи и API
+  секреты не попадают; синхронизация лимитов включается только вручную после ввода имени устройства.
+- **Сборка и зависимости**: pub-пакеты закреплены в `pubspec.lock` с SHA-256 с pub.dev, лицензии
+  только permissive (BSD-3-Clause/MIT/Apache-2.0), активных известных уязвимостей у закреплённых версий
+  нет. Kotlin Android Gradle plugin обновлён до 2.4.21 (исправление CVE-2026-53914), checksum
+  Gradle wrapper закреплён в `gradle-wrapper.properties`.
+- **Ограничения**: LAN-трафик без TLS; release сейчас подписывается debug-ключом из шаблона Flutter
+  (только для личного sideload); нет `FLAG_SECURE`, подтверждений опасных tool-вызовов и шифрования
+  чатов в `sessions.json`. Подробности — в [`docs/agents/security-secrets.md`](docs/agents/security-secrets.md).
 
 ## Запуск и сборка
 
@@ -111,13 +140,16 @@ flutter build apk --debug                     # APK: build/app/outputs/flutter-a
   исполнение prompt, стриминг событий и tool-loop.
 - `lib/server/llm.dart` — небольшой потоковый клиент OpenAI-compatible `/chat/completions`
   (SSE + JSON fallback, reasoning, tool_calls, usage).
-- `lib/server/tools.dart` — `read/write/edit/list/find/webfetch` с проверкой путей.
+- `lib/server/tools.dart` + `lib/server/tools/` — инструменты с проверкой путей (`read/write/edit/.../extract/archive`).
+- `lib/server/documents/` — извлечение/редактирование текста документов, кодировки, безопасный разбор ZIP/XML/PDF.
+- `lib/server/file_scope.dart`, `lib/server/file_store.dart` — общая песочница путей и `FileStore`.
 - `lib/server/store.dart` — модель сессии/сообщений и JSON-персистентность.
 - `lib/server/settings.dart` — токен и настройки LLM.
 - `lib/server/events.dart`, `lib/server/util.dart` — шина событий и утилиты.
 - `lib/main.dart` — Flutter UI с боковым меню разделов (Сервер, Подключение, OpenCode API, Файлы, Журнал).
 - `android/.../ServerKeepAliveService.kt`, `MainActivity.kt` — foreground service и MethodChannel.
 - `test/server_contract_test.dart` — сквозной контрактный тест с mock-провайдером.
+- `test/document_tools_test.dart` — чтение/поиск/редактирование документов, кодировки, архивы и лимиты вывода.
 
 ## Идеи следующих шагов
 

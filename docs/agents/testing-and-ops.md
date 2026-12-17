@@ -37,6 +37,9 @@ docs/test fake strings.
     sends text notice.
   - `OpenCode catalog exposes only Chat Completions models with variants`: parser filters Claude/Grok/Gemini, maps image
     capability according to vision flag, variants low/high/max, limits, UTC release date.
+- `test/document_tools_test.dart`
+  - document read/search/edit, encodings/DTD rejection, safe archives, output token budget;
+  - Flate-compressed PDF extraction + 32 MiB PDF stream-cap rejection; ZIP symlink-metadata preflight rejection.
 - `test/limits_meter_test.dart`
   - pricing (deepseek/kimi, reasoning billed at output, peak multiplier, plan limits, long-context overrides are ported
     in upstream tests but only core cases here; add if touching pricing),
@@ -87,8 +90,10 @@ dart --packages=.dart_tool/package_config.json tool/limits_sync_smoke.dart
 - Android SDK `/run/media/ivan/Data/Software/Fedora/AndroidSDK` (compileSdk/targetSdk from Flutter, minSdk template, Java 25
   via Android Studio JBR works; Gradle 9.3.1 wrapper; NDK 28.2 installed during first build, CMake 3.22.1, platform 35
   installed automatically by Flutter NDK/template; platforms 36/37 present).
-- Dependencies: `shelf`, `http`, `path_provider`, `qr_flutter`, `url_launcher` (+ transitive; `shared_preferences`, `crypto`,
-  `path` were removed as unused). Dev: `flutter_test`, `flutter_lints`, `cupertino_icons`.
+- Dependencies: `shelf`, `http`, `path_provider`, `qr_flutter`, `url_launcher`, `archive`, `xml`, `pdf_document`,
+  `pdf_graphics` (+ transitive; `shared_preferences`, `crypto`, `path` were removed as unused). `pdf_cos` is overridden
+  to the local `third_party/pdf_cos` patch (32 MiB stream cap). Dev: `flutter_test`, `flutter_lints`, `cupertino_icons`.
+  Kotlin Android plugin is 2.4.21 (fixes CVE-2026-53914); Gradle wrapper has a pinned `distributionSha256Sum`.
 - Build jank: first build downloaded NDK 28.2 (~2.2 GB), took ~13 min and got interrupted once during move; subsequent
   builds fast. If build backgrounded, wait for completion notification; don't poll aggressively.
 - Emulator window/adb notes in `ui.md`. Never touch AVD `Max1` unless the user explicitly says so; user has

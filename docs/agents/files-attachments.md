@@ -41,7 +41,9 @@ Runs once after idempotency checks (retries with the same message ID return earl
   can access it by absolute path, but it is **not** in the notes workspace/tree, so chats never mix attachments.
 - Model sees attachment paths in prompt text/metadata list plus notes:
   `[Attachment "name" is saved on the server at \`<path>\`; use copy(from, to) to put it into the workspace files if the user asks.]`
-  (also for images) so the agent can extract them on request.
+  (also for images) so the agent can extract them on request. Binary attachments (including PDF/DOCX/ODT/XLSX/PPTX/EPUB)
+  are read directly from their saved path by `read/grep/outline` (extraction, no copy needed); `extract` can save their
+  text to a workspace file. Inline non-text attachments get a notice pointing to the saved path/read tools.
 
 ### Extracting / “вытащить вложения в файлы”
 
@@ -54,7 +56,7 @@ Runs once after idempotency checks (retries with the same message ID return earl
 ### Cleanup
 
 - **Delete session** (`DELETE /api/session/{id}`; official client calls this server-side): cancels run, removes
-  session record, saves, then `_deleteSessionUploads(session.id)` deletes the whole `tmp/sessions/<safeId>` folder,
+  session record, saves, then `_deleteSessionUploads(session.id)` clears document cache and deletes the whole `tmp/sessions/<safeId>` folder,
   emits `session.deleted`. Extracted workspace copies remain.
 - **Fork** (`POST .../fork`): recursively copies source session folder to new session folder and rewrites all copied
   message paths (`oldRoot` → `newRoot`).
